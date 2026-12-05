@@ -1,0 +1,298 @@
+wrote plot.html (256 of 264 provider rows had both throughput and an intelligence index)
+open it in a browser: search by model or endpoint slug, hover a point for the full price/throughput breakdown
+models matched: 40   showing: 20   (cache_hit=85%, output_ratio=1%, cache_write_share=0%, retention=zdr)
+ID                                                    INTL       CTX       BLEND     PROMPT      COMPL   CACHE_R CR?
+--------------------------------------------------------------------------------------------------------------------
+deepseek/deepseek-v4.1-flash-1017                     32.0 1,048,576      $0.006     $0.020     $0.200    $0.001    
+qwen/qwen4-35b-a3b                                    25.0 1,048,576      $0.015     $0.060     $0.360    $0.003    
+meta/muse-ember                                       36.0 1,048,576      $0.023     $0.100     $0.500    $0.004    
+xiaomi/mimo-v2.6-flash                                27.0 1,048,576      $0.026     $0.140     $0.280    $0.003    
+z-ai/glm-5.3-flash:tee                                28.0 1,048,576      $0.027     $0.080     $0.500    $0.012    
+openai/gpt-6-luna                                     28.0 1,050,000      $0.029     $0.100     $0.500    $0.010    
+@preset/luna-azure                                    28.0 1,050,000      $0.029     $0.100     $0.500    $0.010    
+qwen/qwen3.8-flash                                    28.0 1,000,000      $0.041     $0.150     $0.470    $0.016    
+minimax/minimax-m3.1-flash                            29.0 1,048,576      $0.041     $0.150     $0.600    $0.015    
+thinkingmachines/inkling-2-small                      31.0 1,048,576      $0.053     $0.150     $0.500    $0.030    
+z-ai/glm-5.3-flash                                    28.0 1,048,576      $0.053     $0.150     $0.500    $0.030    
+deepseek/deepseek-v4.1-flash-1017:tee                 32.0 1,048,576      $0.062     $0.300     $1.200    $0.006    
+xiaomi/mimo-v2.6-pro                                  30.0 1,048,576      $0.077     $0.435     $0.870    $0.004    
+z-ai/glm-5.3                                          32.0 1,048,576      $0.083     $0.070     $1.400    $0.069    
+inclusionai/ling-3.1-flash                            30.0 1,048,576      $0.105     $0.300     $0.900    $0.060    
+mistralai/mistral-large-4-0                           26.0 1,048,576      $0.186     $0.700     $2.100    $0.070    
+tencent/hy4                                           35.0 1,048,576      $0.186     $0.834     $2.501    $0.042    
+minimax/minimax-m4                                    47.0 1,000,000      $0.194     $0.800     $3.100    $0.050    
+amazon/ergo-1.0                                       38.0 1,048,576      $0.206     $1.000     $3.000    $0.030    
+google/gemini-3.8-flash                               31.0 1,048,576      $0.214     $0.750     $3.750    $0.075    
+
+joined on endpoint - 264 rows across 17 models
+ENDPOINT                       MODEL                                          QUANT       TPS_P50     MODEL_B      PROV_B       DELTA   P_PROMPT    P_COMPL      P_CR CR? ZDR
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+sail-research/fp4/us           deepseek/deepseek-v4.1-flash-1017 32.0         fp4               -      $0.006      $0.006      $0.000     $0.020     $0.200    $0.001     yes
+sail-research/fp4              deepseek/deepseek-v4.1-flash-1017 32.0         fp4               -      $0.006      $0.006      $0.000     $0.020     $0.200    $0.001     yes
+sail-research/fp4/us           deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4               -      $0.062      $0.006     $-0.056     $0.020     $0.200    $0.001     yes
+sail-research/fp4              deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4               -      $0.062      $0.006     $-0.056     $0.020     $0.200    $0.001     yes
+primeintellect/flex            qwen/qwen4-35b-a3b 25.0                        fp8             182      $0.015      $0.008     $-0.008     $0.030     $0.180    $0.002     yes
+cohere/fp8                     deepseek/deepseek-v4.1-flash-1017 32.0         fp8              96      $0.006      $0.012      $0.006     $0.045     $0.270    $0.003     yes
+cohere/fp8                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8              96      $0.062      $0.012     $-0.051     $0.045     $0.270    $0.003     yes
+tenstorrent/fp8                deepseek/deepseek-v4.1-flash-1017 32.0         fp8              78      $0.006      $0.012      $0.006     $0.051     $0.250    $0.002     yes
+tenstorrent/fp8                deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8              78      $0.062      $0.012     $-0.050     $0.051     $0.250    $0.002     yes
+pareto-inference/nvfp4         z-ai/glm-5.3-flash:tee 28.0                    nvfp4            70      $0.027      $0.013     $-0.014     $0.037     $0.125    $0.007     yes
+pareto-inference/nvfp4         z-ai/glm-5.3-flash 28.0                        nvfp4            70      $0.053      $0.013     $-0.040     $0.037     $0.125    $0.007     yes
+featherless/bf16               qwen/qwen4-35b-a3b 25.0                        bf16             98      $0.015      $0.014     $-0.002     $0.054     $0.324    $0.003     yes
+openai/flex                    openai/gpt-6-luna 28.0                         unknown          64      $0.029      $0.014     $-0.014     $0.050     $0.250    $0.005     yes
+pearl-research/fp4             deepseek/deepseek-v4.1-flash-1017 32.0         fp4             125      $0.006      $0.015      $0.009     $0.060     $0.300    $0.003     yes
+pearl-research/fp4             deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4             125      $0.062      $0.015     $-0.048     $0.060     $0.300    $0.003     yes
+makora/fp4                     qwen/qwen4-35b-a3b 25.0                        fp4             318      $0.015      $0.015      $0.000     $0.060     $0.360    $0.003     yes
+primeintellect/fp8             qwen/qwen4-35b-a3b 25.0                        fp8             160      $0.015      $0.015      $0.000     $0.060     $0.360    $0.003     yes
+morph/fp8                      qwen/qwen4-35b-a3b 25.0                        fp8              94      $0.015      $0.015      $0.000     $0.060     $0.360    $0.003     yes
+akashml/fp8                    qwen/qwen4-35b-a3b 25.0                        fp8             143      $0.015      $0.015      $0.000     $0.060     $0.360    $0.003     yes
+pareto-inference/fp8           deepseek/deepseek-v4.1-flash-1017 32.0         fp8             106      $0.006      $0.016      $0.010     $0.075     $0.300    $0.002     yes
+pareto-inference/fp8           deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             106      $0.062      $0.016     $-0.047     $0.075     $0.300    $0.002     yes
+particle-ai/us/flex            deepseek/deepseek-v4.1-flash-1017 32.0         unknown          42      $0.006      $0.016      $0.010     $0.040     $0.750    $0.003     yes
+particle-ai/us/flex            deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown          42      $0.062      $0.016     $-0.046     $0.040     $0.750    $0.003     yes
+deepinfra/fp8/flex             deepseek/deepseek-v4.1-flash-1017 32.0         fp8             113      $0.006      $0.016      $0.010     $0.078     $0.235    $0.002     yes
+deepinfra/fp8/flex             deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             113      $0.062      $0.016     $-0.046     $0.078     $0.235    $0.002     yes
+cloudflare                     deepseek/deepseek-v4.1-flash-1017 32.0         unknown         105      $0.006      $0.017      $0.011     $0.075     $0.300    $0.003     yes
+cloudflare                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         105      $0.062      $0.017     $-0.045     $0.075     $0.300    $0.003     yes
+morph/fp8                      deepseek/deepseek-v4.1-flash-1017 32.0         fp8             131      $0.006      $0.018      $0.012     $0.059     $0.520    $0.005     yes
+morph/fp8                      deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             131      $0.062      $0.018     $-0.044     $0.059     $0.520    $0.005     yes
+wafer/us                       deepseek/deepseek-v4.1-flash-1017 32.0         mxfp4           140      $0.006      $0.019      $0.013     $0.036     $0.500    $0.010     yes
+wafer/us                       deepseek/deepseek-v4.1-flash-1017:tee 32.0     mxfp4           140      $0.062      $0.019     $-0.043     $0.036     $0.500    $0.010     yes
+particle-ai/us                 deepseek/deepseek-v4.1-flash-1017 32.0         unknown         263      $0.006      $0.019      $0.013     $0.050     $0.900    $0.003     yes
+particle-ai/us                 deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         263      $0.062      $0.019     $-0.043     $0.050     $0.900    $0.003     yes
+deepinfra/fp8                  deepseek/deepseek-v4.1-flash-1017 32.0         fp8             142      $0.006      $0.020      $0.014     $0.098     $0.294    $0.003     yes
+deepinfra/fp8                  deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             142      $0.062      $0.020     $-0.042     $0.098     $0.294    $0.003     yes
+wafer/mxfp4                    deepseek/deepseek-v4.1-flash-1017 32.0         mxfp4           141      $0.006      $0.020      $0.015     $0.066     $0.500    $0.007     yes
+wafer/mxfp4                    deepseek/deepseek-v4.1-flash-1017:tee 32.0     mxfp4           141      $0.062      $0.020     $-0.042     $0.066     $0.500    $0.007     yes
+reka                           deepseek/deepseek-v4.1-flash-1017 32.0         unknown          91      $0.006      $0.023      $0.017     $0.100     $0.500    $0.003     yes
+reka                           deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown          91      $0.062      $0.023     $-0.040     $0.100     $0.500    $0.003     yes
+google-vertex/global           meta/muse-ember 36.0                           unknown         169      $0.023      $0.023      $0.000     $0.100     $0.500    $0.004     yes
+river                          deepseek/deepseek-v4.1-flash-1017 32.0         unknown         141      $0.006      $0.025      $0.019     $0.120     $0.480    $0.002     yes
+river                          deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         141      $0.062      $0.025     $-0.037     $0.120     $0.480    $0.002     yes
+inference-net/us               deepseek/deepseek-v4.1-flash-1017 32.0         fp8             135      $0.006      $0.025      $0.019     $0.080     $0.635    $0.008     yes
+inference-net/fp8              deepseek/deepseek-v4.1-flash-1017 32.0         fp8             160      $0.006      $0.025      $0.019     $0.080     $0.635    $0.008     yes
+inference-net/us               deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             135      $0.062      $0.025     $-0.037     $0.080     $0.635    $0.008     yes
+inference-net/fp8              deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             160      $0.062      $0.025     $-0.037     $0.080     $0.635    $0.008     yes
+relace/fp4                     deepseek/deepseek-v4.1-flash-1017 32.0         fp4             149      $0.006      $0.026      $0.020     $0.120     $0.500    $0.003     yes
+relace/fp4                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4             149      $0.062      $0.026     $-0.037     $0.120     $0.500    $0.003     yes
+venice/fp8                     xiaomi/mimo-v2.6-flash 27.0                    fp8              30      $0.026      $0.026      $0.000     $0.140     $0.280    $0.003     yes
+deepinfra/fp8                  xiaomi/mimo-v2.6-flash 27.0                    fp8              39      $0.026      $0.026      $0.000     $0.140     $0.280    $0.003     yes
+cohere/fp8                     xiaomi/mimo-v2.6-flash 27.0                    fp8              83      $0.026      $0.026      $0.000     $0.140     $0.280    $0.003     yes
+fireworks/flex                 z-ai/glm-5.3-flash:tee 28.0                    unknown         135      $0.027      $0.026     $-0.001     $0.075     $0.250    $0.015     yes
+primeintellect/flex            thinkingmachines/inkling-2-small 31.0          fp4             125      $0.053      $0.026     $-0.026     $0.075     $0.250    $0.015     yes
+fireworks/flex                 z-ai/glm-5.3-flash 28.0                        unknown         135      $0.053      $0.026     $-0.026     $0.075     $0.250    $0.015     yes
+near-ai/fp8                    z-ai/glm-5.3-flash:tee 28.0                    fp8              50      $0.027      $0.027      $0.000     $0.080     $0.500    $0.012     yes
+near-ai/fp8                    z-ai/glm-5.3-flash 28.0                        fp8              50      $0.053      $0.027     $-0.026     $0.080     $0.500    $0.012     yes
+openai                         openai/gpt-6-luna 28.0                         unknown         109      $0.029      $0.029      $0.000     $0.100     $0.500    $0.010     yes
+azure                          openai/gpt-6-luna 28.0                         unknown          73      $0.029      $0.029      $0.000     $0.100     $0.500    $0.010     yes
+primeintellect/fast            qwen/qwen4-35b-a3b 25.0                        fp8             222      $0.015      $0.030      $0.015     $0.120     $0.720    $0.006     yes
+fireworks/flex                 deepseek/deepseek-v4.1-flash-1017 32.0         unknown         132      $0.006      $0.031      $0.025     $0.150     $0.600    $0.003     yes
+doubleword/fp8                 deepseek/deepseek-v4.1-flash-1017 32.0         fp8             157      $0.006      $0.031      $0.025     $0.150     $0.600    $0.003     yes
+fireworks/spot                 deepseek/deepseek-v4.1-flash-1017 32.0         unknown         149      $0.006      $0.031      $0.025     $0.150     $0.600    $0.003     yes
+fireworks/flex                 deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         132      $0.062      $0.031     $-0.031     $0.150     $0.600    $0.003     yes
+doubleword/fp8                 deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             157      $0.062      $0.031     $-0.031     $0.150     $0.600    $0.003     yes
+fireworks/spot                 deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         149      $0.062      $0.031     $-0.031     $0.150     $0.600    $0.003     yes
+tenstorrent/fp8                xiaomi/mimo-v2.6-flash 27.0                    fp8              24      $0.026      $0.031      $0.005     $0.165     $0.330    $0.004     yes
+relace/fp4                     z-ai/glm-5.3-flash:tee 28.0                    fp4              94      $0.027      $0.032      $0.004     $0.036     $0.081    $0.030     yes
+relace/fp4                     z-ai/glm-5.3-flash 28.0                        fp4              94      $0.053      $0.032     $-0.021     $0.036     $0.081    $0.030     yes
+makora/fp8                     xiaomi/mimo-v2.6-flash 27.0                    fp8              33      $0.026      $0.032      $0.006     $0.150     $0.300    $0.008     yes
+makora/fp8                     deepseek/deepseek-v4.1-flash-1017 32.0         fp8             149      $0.006      $0.036      $0.030     $0.150     $0.800    $0.006     yes
+makora/fp8                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             149      $0.062      $0.036     $-0.027     $0.150     $0.800    $0.006     yes
+cohere/nvfp4                   z-ai/glm-5.3-flash:tee 28.0                    nvfp4           159      $0.027      $0.036      $0.009     $0.105     $0.340    $0.020     yes
+cohere/nvfp4                   z-ai/glm-5.3-flash 28.0                        nvfp4           159      $0.053      $0.036     $-0.017     $0.105     $0.340    $0.020     yes
+inferact-vllm/nvfp4            minimax/minimax-m3.1-flash 29.0                nvfp4           221      $0.041      $0.037     $-0.004     $0.135     $0.540    $0.013     yes
+coreweave/nvfp4                z-ai/glm-5.3-flash:tee 28.0                    nvfp4           171      $0.027      $0.039      $0.012     $0.120     $0.380    $0.020     yes
+coreweave/nvfp4                z-ai/glm-5.3-flash 28.0                        nvfp4           171      $0.053      $0.039     $-0.014     $0.120     $0.380    $0.020     yes
+digitalocean                   z-ai/glm-5.3-flash:tee 28.0                    unknown          90      $0.027      $0.040      $0.013     $0.112     $0.375    $0.022     yes
+digitalocean                   z-ai/glm-5.3-flash 28.0                        unknown          90      $0.053      $0.040     $-0.013     $0.112     $0.375    $0.022     yes
+digitalocean                   deepseek/deepseek-v4.1-flash-1017 32.0         unknown         166      $0.006      $0.040      $0.035     $0.195     $0.780    $0.004     yes
+digitalocean                   deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         166      $0.062      $0.040     $-0.022     $0.195     $0.780    $0.004     yes
+fireworks                      minimax/minimax-m3.1-flash 29.0                unknown         106      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+inference-net/fp4              minimax/minimax-m3.1-flash 29.0                fp4              81      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+digitalocean                   minimax/minimax-m3.1-flash 29.0                unknown         174      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+nebius/fp4                     minimax/minimax-m3.1-flash 29.0                fp4             127      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+sambanova                      minimax/minimax-m3.1-flash 29.0                unknown          42      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+parasail/fp8                   minimax/minimax-m3.1-flash 29.0                fp8             179      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+inference-net/fp4/us           minimax/minimax-m3.1-flash 29.0                fp4              80      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+together                       minimax/minimax-m3.1-flash 29.0                unknown         126      $0.041      $0.041      $0.000     $0.150     $0.600    $0.015     yes
+primeintellect                 deepseek/deepseek-v4.1-flash-1017 32.0         unknown         189      $0.006      $0.042      $0.036     $0.194     $0.700    $0.007     yes
+primeintellect                 deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         189      $0.062      $0.042     $-0.020     $0.194     $0.700    $0.007     yes
+river                          z-ai/glm-5.3-flash:tee 28.0                    unknown         133      $0.027      $0.042      $0.015     $0.120     $0.400    $0.024     yes
+particle-ai/nvfp4              z-ai/glm-5.3-flash:tee 28.0                    nvfp4           200      $0.027      $0.042      $0.015     $0.120     $0.400    $0.024     yes
+crusoe/fp4                     z-ai/glm-5.3-flash:tee 28.0                    fp4             107      $0.027      $0.042      $0.015     $0.120     $0.400    $0.024     yes
+river                          z-ai/glm-5.3-flash 28.0                        unknown         133      $0.053      $0.042     $-0.011     $0.120     $0.400    $0.024     yes
+particle-ai/nvfp4              z-ai/glm-5.3-flash 28.0                        nvfp4           200      $0.053      $0.042     $-0.011     $0.120     $0.400    $0.024     yes
+crusoe/fp4                     z-ai/glm-5.3-flash 28.0                        fp4             107      $0.053      $0.042     $-0.011     $0.120     $0.400    $0.024     yes
+wafer/us                       z-ai/glm-5.3-flash:tee 28.0                    nvfp4           134      $0.027      $0.043      $0.016     $0.042     $0.184    $0.041     yes
+wafer/us                       z-ai/glm-5.3-flash 28.0                        nvfp4           134      $0.053      $0.043     $-0.010     $0.042     $0.184    $0.041     yes
+venice/fp8                     qwen/qwen4-35b-a3b 25.0                        fp8             233      $0.015      $0.043      $0.028     $0.040     $0.300    $0.040   ~ yes
+inceptron/fp4                  deepseek/deepseek-v4.1-flash-1017 32.0         fp4             105      $0.006      $0.043      $0.037     $0.200     $0.800    $0.006     yes
+inceptron/fp4                  deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4             105      $0.062      $0.043     $-0.019     $0.200     $0.800    $0.006     yes
+ionstream                      deepseek/deepseek-v4.1-flash-1017 32.0         unknown         162      $0.006      $0.044      $0.038     $0.210     $0.620    $0.007     yes
+ionstream                      deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         162      $0.062      $0.044     $-0.018     $0.210     $0.620    $0.007     yes
+makora/fp4                     z-ai/glm-5.3-flash:tee 28.0                    fp4             121      $0.027      $0.044      $0.017     $0.140     $0.290    $0.024     yes
+makora/fp4                     z-ai/glm-5.3-flash 28.0                        fp4             121      $0.053      $0.044     $-0.009     $0.140     $0.290    $0.024     yes
+crusoe/fp8                     deepseek/deepseek-v4.1-flash-1017 32.0         fp8             188      $0.006      $0.045      $0.039     $0.212     $0.876    $0.005     yes
+crusoe/fp8                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             188      $0.062      $0.045     $-0.017     $0.212     $0.876    $0.005     yes
+reka                           z-ai/glm-5.3-flash:tee 28.0                    unknown         130      $0.027      $0.046      $0.019     $0.120     $0.300    $0.030     yes
+reka                           z-ai/glm-5.3-flash 28.0                        unknown         130      $0.053      $0.046     $-0.006     $0.120     $0.300    $0.030     yes
+featherless/fp8                deepseek/deepseek-v4.1-flash-1017 32.0         fp8             170      $0.006      $0.048      $0.042     $0.225     $0.900    $0.006     yes
+featherless/fp8                deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             170      $0.062      $0.048     $-0.014     $0.225     $0.900    $0.006     yes
+inference-net/us               z-ai/glm-5.3-flash:tee 28.0                    fp4             148      $0.027      $0.049      $0.022     $0.108     $0.350    $0.035     yes
+inference-net/fp4              z-ai/glm-5.3-flash:tee 28.0                    fp4             136      $0.027      $0.049      $0.022     $0.108     $0.350    $0.035     yes
+inference-net/us               z-ai/glm-5.3-flash 28.0                        fp4             148      $0.053      $0.049     $-0.004     $0.108     $0.350    $0.035     yes
+inference-net/fp4              z-ai/glm-5.3-flash 28.0                        fp4             136      $0.053      $0.049     $-0.004     $0.108     $0.350    $0.035     yes
+primalabs                      deepseek/deepseek-v4.1-flash-1017 32.0         unknown         142      $0.006      $0.050      $0.044     $0.240     $0.960    $0.005     yes
+primalabs                      deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         142      $0.062      $0.050     $-0.012     $0.240     $0.960    $0.005     yes
+sail-research/us               z-ai/glm-5.3-flash:tee 28.0                    fp4              15      $0.027      $0.052      $0.024     $0.175     $0.625    $0.022     yes
+sail-research/fp4              z-ai/glm-5.3-flash:tee 28.0                    fp4              18      $0.027      $0.052      $0.024     $0.175     $0.625    $0.022     yes
+sail-research/us               z-ai/glm-5.3-flash 28.0                        fp4              15      $0.053      $0.052     $-0.001     $0.175     $0.625    $0.022     yes
+sail-research/fp4              z-ai/glm-5.3-flash 28.0                        fp4              18      $0.053      $0.052     $-0.001     $0.175     $0.625    $0.022     yes
+modal                          deepseek/deepseek-v4.1-flash-1017 32.0         unknown         142      $0.006      $0.052      $0.046     $0.250     $1.000    $0.005     yes
+modal                          deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         142      $0.062      $0.052     $-0.010     $0.250     $1.000    $0.005     yes
+mistral                        z-ai/glm-5.3-flash:tee 28.0                    unknown         124      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+nebius/fp4                     z-ai/glm-5.3-flash:tee 28.0                    fp4              87      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+modal/fp4                      z-ai/glm-5.3-flash:tee 28.0                    fp4              99      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+fireworks                      z-ai/glm-5.3-flash:tee 28.0                    unknown          95      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+friendli/zdr                   z-ai/glm-5.3-flash:tee 28.0                    unknown         206      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+together                       z-ai/glm-5.3-flash:tee 28.0                    unknown         177      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+parasail/fp8                   z-ai/glm-5.3-flash:tee 28.0                    fp8              85      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+baseten/fp8                    z-ai/glm-5.3-flash:tee 28.0                    fp8              66      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+venice                         z-ai/glm-5.3-flash:tee 28.0                    unknown          49      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+deepinfra/fp4                  z-ai/glm-5.3-flash:tee 28.0                    fp4             123      $0.027      $0.053      $0.026     $0.150     $0.500    $0.030     yes
+featherless/fp8                qwen/qwen3.8-flash 28.0                        fp8               -      $0.041      $0.053      $0.012     $0.150     $0.500    $0.030     yes
+primeintellect/fp4             thinkingmachines/inkling-2-small 31.0          fp4             116      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+cloudflare                     thinkingmachines/inkling-2-small 31.0          unknown         130      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+mistral                        z-ai/glm-5.3-flash 28.0                        unknown         124      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+nebius/fp4                     z-ai/glm-5.3-flash 28.0                        fp4              87      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+modal/fp4                      z-ai/glm-5.3-flash 28.0                        fp4              99      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+fireworks                      z-ai/glm-5.3-flash 28.0                        unknown          95      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+friendli/zdr                   z-ai/glm-5.3-flash 28.0                        unknown         206      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+together                       z-ai/glm-5.3-flash 28.0                        unknown         177      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+parasail/fp8                   z-ai/glm-5.3-flash 28.0                        fp8              85      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+baseten/fp8                    z-ai/glm-5.3-flash 28.0                        fp8              66      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+venice                         z-ai/glm-5.3-flash 28.0                        unknown          49      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+deepinfra/fp4                  z-ai/glm-5.3-flash 28.0                        fp4             123      $0.053      $0.053      $0.000     $0.150     $0.500    $0.030     yes
+openai/fast                    openai/gpt-6-luna 28.0                         unknown         126      $0.029      $0.057      $0.029     $0.200     $1.000    $0.020     yes
+krea/fp8                       deepseek/deepseek-v4.1-flash-1017 32.0         fp8             219      $0.006      $0.061      $0.055     $0.290     $1.160    $0.007     yes
+krea/fp8                       deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             219      $0.062      $0.061     $-0.001     $0.290     $1.160    $0.007     yes
+google-vertex/global           deepseek/deepseek-v4.1-flash-1017 32.0         unknown         117      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+nebius/fp4                     deepseek/deepseek-v4.1-flash-1017 32.0         fp4             272      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+coreweave/fp8                  deepseek/deepseek-v4.1-flash-1017 32.0         fp8             256      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+near-ai                        deepseek/deepseek-v4.1-flash-1017 32.0         unknown          50      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+together                       deepseek/deepseek-v4.1-flash-1017 32.0         unknown         175      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+fireworks                      deepseek/deepseek-v4.1-flash-1017 32.0         unknown         145      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+parasail/fp8                   deepseek/deepseek-v4.1-flash-1017 32.0         fp8             137      $0.006      $0.062      $0.056     $0.300     $1.200    $0.006     yes
+google-vertex/global           deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         117      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+nebius/fp4                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp4             272      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+coreweave/fp8                  deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             256      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+near-ai                        deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown          50      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+together                       deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         175      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+fireworks                      deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         145      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+parasail/fp8                   deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             137      $0.062      $0.062      $0.000     $0.300     $1.200    $0.006     yes
+mistral/fp8                    deepseek/deepseek-v4.1-flash-1017 32.0         fp8             145      $0.006      $0.063      $0.057     $0.300     $1.200    $0.007     yes
+baseten                        deepseek/deepseek-v4.1-flash-1017 32.0         unknown         163      $0.006      $0.063      $0.057     $0.300     $1.200    $0.007     yes
+mistral/fp8                    deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             145      $0.062      $0.063      $0.001     $0.300     $1.200    $0.007     yes
+baseten                        deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         163      $0.062      $0.063      $0.001     $0.300     $1.200    $0.007     yes
+venice/fp8                     deepseek/deepseek-v4.1-flash-1017 32.0         fp8             169      $0.006      $0.063      $0.058     $0.300     $1.200    $0.007     yes
+venice/fp8                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             169      $0.062      $0.063      $0.001     $0.300     $1.200    $0.007     yes
+inceptron/fp8                  z-ai/glm-5.3-flash:tee 28.0                    fp8              82      $0.027      $0.066      $0.039     $0.150     $0.500    $0.045     yes
+inceptron/fp8                  z-ai/glm-5.3-flash 28.0                        fp8              82      $0.053      $0.066      $0.013     $0.150     $0.500    $0.045     yes
+together/us                    z-ai/glm-5.3-flash:tee 28.0                    unknown         202      $0.027      $0.066      $0.039     $0.188     $0.625    $0.037     yes
+parasail/fast                  z-ai/glm-5.3-flash:tee 28.0                    fp4             181      $0.027      $0.066      $0.039     $0.188     $0.625    $0.037     yes
+together/us                    z-ai/glm-5.3-flash 28.0                        unknown         202      $0.053      $0.066      $0.013     $0.188     $0.625    $0.037     yes
+parasail/fast                  z-ai/glm-5.3-flash 28.0                        fp4             181      $0.053      $0.066      $0.013     $0.188     $0.625    $0.037     yes
+wafer/nvfp4                    z-ai/glm-5.3-flash:tee 28.0                    nvfp4           141      $0.027      $0.067      $0.039     $0.065     $0.240    $0.064     yes
+wafer/nvfp4                    z-ai/glm-5.3-flash 28.0                        nvfp4           141      $0.053      $0.067      $0.014     $0.065     $0.240    $0.064     yes
+deepinfra/fp8                  xiaomi/mimo-v2.6-pro 30.0                      fp8              40      $0.077      $0.069     $-0.008     $0.387     $0.783    $0.003     yes
+deepinfra/fp4                  thinkingmachines/inkling-2-small 31.0          fp4              89      $0.053      $0.076      $0.023     $0.285     $0.950    $0.029     yes
+together/us                    deepseek/deepseek-v4.1-flash-1017 32.0         unknown         205      $0.006      $0.078      $0.072     $0.375     $1.500    $0.007     yes
+together/us                    deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         205      $0.062      $0.078      $0.016     $0.375     $1.500    $0.007     yes
+fireworks/us                   z-ai/glm-5.3-flash:tee 28.0                    unknown         173      $0.027      $0.079      $0.052     $0.225     $0.750    $0.045     yes
+fireworks/us                   z-ai/glm-5.3-flash 28.0                        unknown         173      $0.053      $0.079      $0.026     $0.225     $0.750    $0.045     yes
+fireworks                      thinkingmachines/inkling-2-small 31.0          unknown          35      $0.053      $0.081      $0.028     $0.300     $1.000    $0.030     yes
+modal/nvfp4                    thinkingmachines/inkling-2-small 31.0          nvfp4           148      $0.053      $0.081      $0.028     $0.300     $1.000    $0.030     yes
+together                       thinkingmachines/inkling-2-small 31.0          unknown         152      $0.053      $0.081      $0.028     $0.300     $1.000    $0.030     yes
+wafer/us                       z-ai/glm-5.3 32.0                              fp4             115      $0.083      $0.083      $0.000     $0.070     $1.400    $0.069     yes
+relace/fp4                     z-ai/glm-5.3 32.0                              fp4              58      $0.083      $0.083      $0.000     $0.070     $1.320    $0.070     yes
+featherless/fp8                xiaomi/mimo-v2.6-flash 27.0                    fp8             223      $0.026      $0.088      $0.062     $0.250     $0.800    $0.050     yes
+fireworks/us                   deepseek/deepseek-v4.1-flash-1017 32.0         unknown         187      $0.006      $0.093      $0.087     $0.450     $1.800    $0.009     yes
+fireworks/us                   deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         187      $0.062      $0.093      $0.031     $0.450     $1.800    $0.009     yes
+particle-ai/us/fast            deepseek/deepseek-v4.1-flash-1017 32.0         unknown         399      $0.006      $0.104      $0.098     $0.500     $2.000    $0.010     yes
+modal/fast                     deepseek/deepseek-v4.1-flash-1017 32.0         unknown         349      $0.006      $0.104      $0.098     $0.500     $2.000    $0.010     yes
+particle-ai/us/fast            deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         399      $0.062      $0.104      $0.041     $0.500     $2.000    $0.010     yes
+modal/fast                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         349      $0.062      $0.104      $0.041     $0.500     $2.000    $0.010     yes
+primeintellect/fast            thinkingmachines/inkling-2-small 31.0          fp4              98      $0.053      $0.106      $0.053     $0.300     $1.000    $0.060     yes
+nebius/fp4                     thinkingmachines/inkling-2-small 31.0          fp4              81      $0.053      $0.106      $0.053     $0.300     $1.000    $0.060     yes
+google-vertex/global/flex      google/gemini-3.8-flash 31.0                   unknown          33      $0.214      $0.107     $-0.107     $0.375     $1.875    $0.037     yes
+pearl-research/fp4             z-ai/glm-5.3 32.0                              fp4              65      $0.083      $0.116      $0.032     $0.500     $1.500    $0.030     yes
+inference-net/us               z-ai/glm-5.3 32.0                              fp4             105      $0.083      $0.118      $0.035     $0.084     $3.780    $0.079     yes
+inference-net/fp4              z-ai/glm-5.3 32.0                              fp4             115      $0.083      $0.118      $0.035     $0.084     $3.780    $0.079     yes
+together/fast                  deepseek/deepseek-v4.1-flash-1017 32.0         unknown         330      $0.006      $0.124      $0.118     $0.600     $2.400    $0.012     yes
+together/fast                  deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         330      $0.062      $0.124      $0.062     $0.600     $2.400    $0.012     yes
+morph/fast                     deepseek/deepseek-v4.1-flash-1017 32.0         fp8             328      $0.006      $0.126      $0.120     $0.600     $2.400    $0.014     yes
+baseten/fast                   deepseek/deepseek-v4.1-flash-1017 32.0         unknown         804      $0.006      $0.126      $0.120     $0.600     $2.400    $0.014     yes
+morph/fast                     deepseek/deepseek-v4.1-flash-1017:tee 32.0     fp8             328      $0.062      $0.126      $0.064     $0.600     $2.400    $0.014     yes
+baseten/fast                   deepseek/deepseek-v4.1-flash-1017:tee 32.0     unknown         804      $0.062      $0.126      $0.064     $0.600     $2.400    $0.014     yes
+relace/mxfp4                   amazon/ergo-1.0 38.0                           mxfp4            97      $0.206      $0.171     $-0.035     $0.800     $2.500    $0.030     yes
+deepinfra/fp4/flex             z-ai/glm-5.3 32.0                              fp4              78      $0.083      $0.172      $0.089     $0.450     $2.000    $0.100     yes
+inference-net/mxfp4/us         amazon/ergo-1.0 38.0                           mxfp4           109      $0.206      $0.185     $-0.021     $0.900     $2.700    $0.027     yes
+inference-net/mxfp4            amazon/ergo-1.0 38.0                           mxfp4           112      $0.206      $0.185     $-0.021     $0.900     $2.700    $0.027     yes
+mistral/zdr                    mistralai/mistral-large-4-0 26.0               unknown          94      $0.186      $0.186      $0.000     $0.700     $2.100    $0.070     yes
+deepinfra/fp8                  tencent/hy4 35.0                               fp8              65      $0.186      $0.186      $0.000     $0.834     $2.501    $0.042     yes
+together                       tencent/hy4 35.0                               unknown         121      $0.186      $0.186      $0.000     $0.834     $2.501    $0.042     yes
+decart/fp4                     z-ai/glm-5.3 32.0                              fp4             101      $0.083      $0.187      $0.104     $0.560     $1.810    $0.100     yes
+cloudflare                     z-ai/glm-5.3 32.0                              unknown          79      $0.083      $0.190      $0.107     $0.560     $1.760    $0.104     yes
+wafer/fp4                      z-ai/glm-5.3 32.0                              fp4             111      $0.083      $0.192      $0.109     $0.179     $1.400    $0.178     yes
+cohere/nvfp4                   z-ai/glm-5.3 32.0                              nvfp4            98      $0.083      $0.195      $0.112     $0.500     $3.500    $0.100     yes
+primalabs                      amazon/ergo-1.0 38.0                           unknown         122      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+akashml/fp4                    amazon/ergo-1.0 38.0                           fp4              88      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+pareto-inference/mxfp4         amazon/ergo-1.0 38.0                           mxfp4           148      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+featherless/mxfp4              amazon/ergo-1.0 38.0                           mxfp4           127      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+morph/fp4                      amazon/ergo-1.0 38.0                           fp4              57      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+amazon-bedrock/global          amazon/ergo-1.0 38.0                           unknown         102      $0.206      $0.206      $0.000     $1.000     $3.000    $0.030     yes
+google-vertex/global           google/gemini-3.8-flash 31.0                   unknown          79      $0.214      $0.214      $0.000     $0.750     $3.750    $0.075     yes
+deepinfra/fp4                  z-ai/glm-5.3 32.0                              fp4              70      $0.083      $0.216      $0.133     $0.562     $2.500    $0.125     yes
+amazon-bedrock/us              amazon/ergo-1.0 38.0                           unknown         121      $0.206      $0.226      $0.021     $1.100     $3.300    $0.033     yes
+akashml/fp4                    z-ai/glm-5.3 32.0                              fp4             100      $0.083      $0.234      $0.151     $0.190     $4.400    $0.190     yes
+tenstorrent/fp8                z-ai/glm-5.3 32.0                              fp8             122      $0.083      $0.234      $0.151     $0.600     $2.500    $0.140     yes
+fireworks/flex                 z-ai/glm-5.3 32.0                              unknown         100      $0.083      $0.237      $0.154     $0.700     $2.200    $0.130     yes
+fireworks/spot                 z-ai/glm-5.3 32.0                              unknown          80      $0.083      $0.237      $0.154     $0.700     $2.200    $0.130     yes
+sail-research/us               z-ai/glm-5.3 32.0                              fp8               -      $0.083      $0.245      $0.161     $0.750     $3.000    $0.120     yes
+io-net/fp4                     amazon/ergo-1.0 38.0                           fp4             135      $0.206      $0.257      $0.051     $1.000     $3.000    $0.090     yes
+inceptron/fp4                  z-ai/glm-5.3 32.0                              fp4             119      $0.083      $0.259      $0.176     $1.000     $2.820    $0.095     yes
+reka                           amazon/ergo-1.0 38.0                           unknown         174      $0.206      $0.265      $0.059     $1.000     $3.000    $0.100     yes
+reka                           z-ai/glm-5.3 32.0                              unknown         136      $0.083      $0.270      $0.187     $0.750     $3.000    $0.150     yes
+krea/fp4                       z-ai/glm-5.3 32.0                              fp4              97      $0.083      $0.278      $0.195     $0.830     $2.620    $0.150     yes
+coreweave/nvfp4                z-ai/glm-5.3 32.0                              nvfp4           129      $0.083      $0.304      $0.221     $0.750     $3.000    $0.190     yes
+digitalocean                   z-ai/glm-5.3 32.0                              unknown         185      $0.083      $0.309      $0.226     $0.910     $2.860    $0.169     yes
+sambanova                      z-ai/glm-5.3 32.0                              unknown           -      $0.083      $0.314      $0.230     $1.400     $4.400    $0.070     yes
+sail-research/fp8              z-ai/glm-5.3 32.0                              fp8               -      $0.083      $0.342      $0.259     $1.050     $4.200    $0.168     yes
+doubleword/nvfp4               z-ai/glm-5.3 32.0                              nvfp4            50      $0.083      $0.369      $0.286     $0.600     $2.400    $0.300     yes
+mistral/zdr                    z-ai/glm-5.3 32.0                              nvfp4            87      $0.083      $0.373      $0.290     $1.400     $4.400    $0.140     yes
+baseten/fp4/us                 z-ai/glm-5.3 32.0                              fp4              95      $0.083      $0.373      $0.290     $1.400     $4.400    $0.140     yes
+baseten/fp4                    z-ai/glm-5.3 32.0                              fp4              94      $0.083      $0.373      $0.290     $1.400     $4.400    $0.140     yes
+google-vertex/global/priority  google/gemini-3.8-flash 31.0                   unknown          78      $0.214      $0.385      $0.171     $1.350     $6.750    $0.135     yes
+crusoe/fp4                     z-ai/glm-5.3 32.0                              fp4              89      $0.083      $0.404      $0.321     $1.190     $3.740    $0.221     yes
+mistral/nvfp4                  z-ai/glm-5.3 32.0                              nvfp4            82      $0.083      $0.410      $0.327     $1.540     $4.840    $0.154     yes
+friendli/zdr                   z-ai/glm-5.3 32.0                              unknown          92      $0.083      $0.428      $0.344     $1.260     $3.960    $0.234     yes
+primalabs/fp8                  xiaomi/mimo-v2.6-pro 30.0                      fp8             140      $0.077      $0.469      $0.392     $2.640     $5.280    $0.024     yes
+featherless                    z-ai/glm-5.3 32.0                              unknown          58      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+nebius/fp4                     z-ai/glm-5.3 32.0                              fp4              96      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+venice                         z-ai/glm-5.3 32.0                              unknown         103      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+together                       z-ai/glm-5.3 32.0                              unknown         126      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+parasail/fp4                   z-ai/glm-5.3 32.0                              fp4             123      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+modal                          z-ai/glm-5.3 32.0                              unknown          93      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+fireworks                      z-ai/glm-5.3 32.0                              unknown          64      $0.083      $0.475      $0.392     $1.400     $4.400    $0.260     yes
+makora/fp4                     z-ai/glm-5.3 32.0                              fp4             157      $0.083      $0.490      $0.407     $1.500     $4.400    $0.260     yes
+baseten/us/fast                z-ai/glm-5.3 32.0                              fp8             169      $0.083      $0.559      $0.476     $2.100     $6.600    $0.210     yes
+baseten/fast                   z-ai/glm-5.3 32.0                              fp8             200      $0.083      $0.559      $0.476     $2.100     $6.600    $0.210     yes
+amazon-bedrock/us-east-1       z-ai/glm-5.3 32.0                              unknown         122      $0.083      $0.570      $0.487     $1.680     $5.280    $0.312     yes
+together/us                    z-ai/glm-5.3 32.0                              unknown         130      $0.083      $0.594      $0.511     $1.750     $5.500    $0.325     yes
+parasail/fast                  z-ai/glm-5.3 32.0                              fp4             131      $0.083      $0.602      $0.519     $2.100     $6.600    $0.260     yes
+fireworks/fast                 z-ai/glm-5.3 32.0                              unknown         171      $0.083      $0.713      $0.629     $2.100     $6.600    $0.390     yes
+
+BLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used.
+Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion
+DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)
+ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)

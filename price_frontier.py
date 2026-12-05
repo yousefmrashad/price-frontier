@@ -172,7 +172,15 @@ def fetch_endpoints(
     base: str = API_BASE,
     timeout: float = 30.0,
 ) -> list[dict[str, Any]]:
-    quoted = urllib.parse.quote(base_model_id(model_id), safe="/")
+    """Endpoints for this exact id, variants included.
+
+    ":batch", ":free", and ":tee" ids are separate offerings with their own
+    endpoint listings and their own prices (a :batch endpoint costs half, a
+    :tee endpoint is a different provider entirely). Querying the base id here
+    reported base pricing under the variant's name and duplicated every base
+    endpoint once per variant.
+    """
+    quoted = urllib.parse.quote(model_id, safe="/:")
     try:
         payload = _get_json(session, f"{base}/models/{quoted}/endpoints", timeout)
     except (requests.RequestException, ValueError, OSError):
@@ -187,15 +195,38 @@ def fetch_endpoints(
 def zdr_key(model_id: str, provider_name: Any, tag: Any) -> tuple[str, str, str]:
     """Join key between per-model endpoints and the global ZDR endpoint list.
 
-    Both payloads carry the same (model_id, provider_name, tag) triple, so a
-    set of these triples marks every endpoint with a Zero Data Retention
-    policy. Tag may be absent; normalize it to "" so a missing tag still joins.
+    Both payloads carry the same (model_id, provider_name, tag) triple. The id
+    is kept verbatim because the list has separate entries for :tee endpoints;
+    folding variants onto the base id would leak one variant's policy onto
+    another. Tag may be absent; normalize it to "" so a missing tag still joins.
     """
     return (
-        base_model_id(str(model_id)),
+        str(model_id),
         str(provider_name or "unknown"),
         str(tag or ""),
     )
+
+
+def endpoint_is_zdr(
+    zdr_keys: set[tuple[str, str, str]] | None,
+    model_id: str,
+    provider_name: Any,
+    tag: Any,
+) -> bool | None:
+    """ZDR status for one endpoint, or None when the list is unavailable.
+
+    An exact triple wins. Otherwise fall back to the base model id: shared
+    endpoints are listed under the base id, so batch/free variants that reuse a
+    provider+tag would otherwise look non-ZDR.
+    """
+    if zdr_keys is None:
+        return None
+    if zdr_key(model_id, provider_name, tag) in zdr_keys:
+        return True
+    base = base_model_id(str(model_id))
+    if base != str(model_id):
+        return zdr_key(base, provider_name, tag) in zdr_keys
+    return False
 
 
 def fetch_zdr_keys(
@@ -799,17 +830,12 @@ def build_provider_rows(
                     uptime: float | None = uptime_raw / 100.0
                 else:
                     uptime = uptime_raw
-                if cfg.zdr_keys is None:
-                    zdr: bool | None = None
-                else:
-                    zdr = (
-                        zdr_key(
-                            ep.get("model_id", row["id"]),
-                            ep.get("provider_name"),
-                            ep.get("tag"),
-                        )
-                        in cfg.zdr_keys
-                    )
+                zdr = endpoint_is_zdr(
+                    cfg.zdr_keys,
+                    str(ep.get("model_id", row["id"])),
+                    ep.get("provider_name"),
+                    ep.get("tag"),
+                )
                 rows.append(
                     {
                         "id": row["id"],

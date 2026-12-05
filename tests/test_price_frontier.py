@@ -13,7 +13,9 @@ from price_frontier import (
     blended_per_mtok,
     build_provider_rows,
     cap_blended,
+    endpoint_is_zdr,
     endpoint_label,
+    fetch_endpoints,
     fetch_zdr_keys,
     hover_text,
     inject_plot_search,
@@ -426,9 +428,10 @@ class TestPlotPath:
 
 
 class TestZdrKey:
-    def test_strips_variant_suffix(self):
-        assert zdr_key("openai/gpt-5-mini:free", "OpenAI", "openai") == (
-            "openai/gpt-5-mini",
+    def test_keeps_variant_suffix(self):
+        # The list has separate :tee entries, so variants must not collapse.
+        assert zdr_key("openai/gpt-6:tee", "OpenAI", "openai") == (
+            "openai/gpt-6:tee",
             "OpenAI",
             "openai",
         )
@@ -439,6 +442,35 @@ class TestZdrKey:
 
     def test_missing_provider_normalizes_to_unknown(self):
         assert zdr_key("m", None, "t")[1] == "unknown"
+
+
+class TestEndpointIsZdr:
+    keys: ClassVar[set[tuple[str, str, str]]] = {
+        ("z-ai/glm-5.3-flash", "Near AI", "near-ai/fp8"),
+        ("z-ai/glm-5.3-flash:tee", "Near AI", "near-ai/fp8"),
+    }
+
+    def test_unavailable_list_is_unknown(self):
+        assert endpoint_is_zdr(None, "m", "P", "t") is None
+
+    def test_exact_triple_matches(self):
+        assert (
+            endpoint_is_zdr(
+                self.keys, "z-ai/glm-5.3-flash:tee", "Near AI", "near-ai/fp8"
+            )
+            is True
+        )
+
+    def test_variant_falls_back_to_base_entry(self):
+        keys = {("openai/gpt-6.2-astra", "OpenAI", "openai")}
+        assert (
+            endpoint_is_zdr(keys, "openai/gpt-6.2-astra:batch", "OpenAI", "openai")
+            is True
+        )
+
+    def test_unlisted_is_false(self):
+        assert endpoint_is_zdr(set(), "m", "P", "t") is False
+        assert endpoint_is_zdr({("other/model", "P", "t")}, "m", "P", "t") is False
 
 
 class TestEndpointLabel:
@@ -537,6 +569,34 @@ class TestFetchZdrKeys:
     def test_missing_data_returns_none(self):
         assert fetch_zdr_keys(FakeSession({})) is None
         assert fetch_zdr_keys(FakeSession({"data": {}})) is None
+
+
+class TestFetchEndpoints:
+    def test_queries_the_variant_id_verbatim(self):
+        # The variant has its own listing and its own prices; asking for the
+        # base id would report base pricing under the variant's name.
+        session = FakeSession({"data": {"endpoints": [{"provider_name": "Near AI"}]}})
+        endpoints = fetch_endpoints(
+            session, "z-ai/glm-5.3-flash:tee", "https://x.test", 5.0
+        )
+        assert endpoints == [{"provider_name": "Near AI"}]
+        assert session.urls == [
+            "https://x.test/models/z-ai/glm-5.3-flash:tee/endpoints"
+        ]
+
+    def test_plain_id_url_unencoded(self):
+        session = FakeSession({"data": {"endpoints": []}})
+        fetch_endpoints(session, "openai/gpt-5-mini", "https://x.test", 5.0)
+        assert session.urls == ["https://x.test/models/openai/gpt-5-mini/endpoints"]
+
+    def test_missing_endpoints_is_empty(self):
+        assert fetch_endpoints(FakeSession({}), "m", "https://x.test", 5.0) == []
+        assert (
+            fetch_endpoints(
+                FakeSession({"data": {"endpoints": "nope"}}), "m", "https://x.test", 5.0
+            )
+            == []
+        )
 
 
 class TestRetentionLabels:
