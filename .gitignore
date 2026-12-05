@@ -11,3 +11,6 @@ build/
 *.svg
 *.png
 !docs/*.png
+
+# scratch output
+out.txt
