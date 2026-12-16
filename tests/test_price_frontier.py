@@ -405,6 +405,26 @@ class TestInjectPlotSearch:
         assert '"yaxis.range": here.y' in script
         assert '"xaxis.autorange": false' in script
 
+    def test_clicking_a_point_pins_a_selectable_tooltip(self, tmp_path):
+        page = tmp_path / "plot.html"
+        page.write_text('<html><body><div id="pf-plot"></div></body></html>')
+        inject_plot_search(str(page))
+        script = page.read_text()
+        assert "plotly_click" in script
+        assert "user-select:text" in script
+
+    def test_pin_disables_hover_and_crosshair_until_unpinned(self, tmp_path):
+        page = tmp_path / "plot.html"
+        page.write_text('<html><body><div id="pf-plot"></div></body></html>')
+        inject_plot_search(str(page))
+        script = page.read_text()
+        assert "hovermode: false" in script
+        assert "spikedistance: -1" in script
+        assert "xaxis.showspikes" in script
+        assert "yaxis.showspikes" in script
+        assert 'hovermode: "closest"' in script
+        assert "Escape" in script
+
     def test_leaves_page_without_plot_div_untouched(self, tmp_path):
         page = tmp_path / "plot.html"
         original = "<html><body><p>no chart</p></body></html>"

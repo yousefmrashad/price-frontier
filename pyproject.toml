@@ -4,13 +4,13 @@ version = "0.1.0"
 description = "Cache-aware blended $/Mtok pricing for OpenRouter models and providers"
 requires-python = ">=3.13"
 dependencies = [
-    "typer>=0.12",
-    "requests>=2.31",
-    "plotly>=6.0",
+    "typer>=0.29.4",
+    "requests>=2.34.2",
+    "plotly>=7.2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.7"]
 
 [project.scripts]
 price-frontier = "price_frontier:app"

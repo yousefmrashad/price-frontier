@@ -14,7 +14,9 @@ result as a table, JSON, or an interactive cost-versus-throughput plot.
 *Blended $/Mtok against throughput for zero-retention endpoints, generated
 with `price-frontier --min-intelligence 34 --descending --plot plot.html
 --exclude batch --retention zdr`. Hovering a point in the interactive HTML
-names the model@endpoint with the full price and throughput breakdown.*
+names the model@endpoint with the full price and throughput breakdown, and
+clicking a point pins its tooltip so the text can be selected; click it again,
+click empty plot space, or press Esc to unpin and restore hover.*
 
 ## Why blended pricing
 

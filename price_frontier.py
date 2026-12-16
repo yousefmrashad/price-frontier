@@ -603,7 +603,100 @@ PLOT_SEARCH_SCRIPT = """
     return {x: xa.range.slice(), y: ya.range.slice()};
   }
 
+  // Clicking a point pins a selectable HTML tooltip. Plotly's native hover
+  // label is SVG and disappears when the mouse moves, so it cannot be read
+  // comfortably or copied from. While pinned, hover is disabled entirely so
+  // the crosshair and nearest-point label do not fight the pinned text.
+  var pinned = null;
+  var pointClicked = false;
+  var tip = document.createElement("div");
+  tip.id = "pf-pin";
+  tip.style.cssText = "position:absolute;display:none;z-index:10;max-width:360px;" +
+    "background:#fff;border:1px solid #c8d1da;border-radius:6px;padding:8px 10px;" +
+    "font:12px/1.45 system-ui,sans-serif;color:#24292f;text-align:left;" +
+    "box-shadow:0 4px 16px rgba(0,0,0,.18);white-space:normal";
+  var tipBody = document.createElement("div");
+  tipBody.style.cssText = "user-select:text;-webkit-user-select:text;cursor:text";
+  var tipHint = document.createElement("div");
+  tipHint.textContent = "click point again or press Esc to unpin";
+  tipHint.style.cssText = "margin-top:6px;padding-top:4px;border-top:1px solid #e5e9ee;" +
+    "font-size:11px;color:#57606a;user-select:none";
+  tip.appendChild(tipBody);
+  tip.appendChild(tipHint);
+  gd.style.position = "relative";
+  gd.appendChild(tip);
+
+  function setHover(enabled) {
+    Plotly.relayout(gd, enabled ? {
+      hovermode: "closest",
+      hoverdistance: -1,
+      "xaxis.showspikes": false,
+      "yaxis.showspikes": false
+    } : {
+      hovermode: false,
+      hoverdistance: 0,
+      spikedistance: -1,
+      "xaxis.showspikes": false,
+      "yaxis.showspikes": false
+    });
+  }
+
+  function unpin() {
+    if (!pinned) return;
+    pinned = null;
+    tip.style.display = "none";
+    if (gd._hoverlayer) gd._hoverlayer.style.display = "";
+    setHover(true);
+  }
+
+  function pin(pt, ev) {
+    pinned = {trace: pt.curveNumber, point: pt.pointNumber};
+    tipBody.innerHTML = String(pt.text || "");
+    tip.style.display = "block";
+    var rect = gd.getBoundingClientRect();
+    var cx = typeof ev.clientX === "number" ? ev.clientX - rect.left : rect.width / 2;
+    var cy = typeof ev.clientY === "number" ? ev.clientY - rect.top : rect.height / 2;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = cx + 14, y = cy + 14;
+    if (x + w > gd.clientWidth - 8) x = cx - w - 14;
+    if (y + h > gd.clientHeight - 8) y = cy - h - 14;
+    tip.style.left = Math.max(8, x) + "px";
+    tip.style.top = Math.max(8, y) + "px";
+    if (gd._hoverlayer) gd._hoverlayer.style.display = "none";
+    setHover(false);
+  }
+
+  gd.on("plotly_click", function (data) {
+    if (!data || !data.points || !data.points.length) return;
+    pointClicked = true;
+    var pt = data.points[0];
+    var ev = data.event || {};
+    if (pinned && pinned.trace === pt.curveNumber && pinned.point === pt.pointNumber) {
+      unpin();
+      return;
+    }
+    pin(pt, ev);
+  });
+
+  // A click that did not land on a point has no plotly_click event; clear the
+  // pin after the event loop so a point click (and its pin/toggle) wins.
+  gd.addEventListener("click", function (ev) {
+    if (tip.contains(ev.target)) return;
+    setTimeout(function () {
+      if (pointClicked) {
+        pointClicked = false;
+        return;
+      }
+      if (pinned) unpin();
+    }, 0);
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && pinned) unpin();
+  });
+
   function apply() {
+    if (pinned) unpin();
     // Hold the range that is on screen right now: restyling fewer points makes
     // plotly autoscale to the subset, which would move every remaining point.
     // Reading the live range (rather than a fixed initial one) also means a
@@ -773,7 +866,7 @@ def write_plot(
     )
     typer.echo(
         "open it in a browser: search by model or endpoint slug, hover a point "
-        "for the full price/throughput breakdown"
+        "for the full price/throughput breakdown, click a point to pin it"
     )
 
 
