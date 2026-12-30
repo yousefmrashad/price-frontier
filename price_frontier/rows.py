@@ -92,6 +92,8 @@ def build_provider_rows(
                         "supports_tools": row.get("supports_tools"),
                         "supports_images": row.get("supports_images"),
                         "supports_reasoning": row.get("supports_reasoning"),
+                        "supported_efforts": row.get("supported_efforts"),
+                        "default_effort": row.get("default_effort"),
                         "max_completion_tokens": to_float(
                             ep.get("max_completion_tokens")
                         ),

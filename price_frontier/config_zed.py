@@ -59,9 +59,10 @@ def zed_pins_for(selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
     and mode {"type": "adaptive"} for reasoning-capable models, mirroring
     Zed's own derivation from OpenRouter's supported_parameters and
     architecture. Fields the metadata does not say are omitted rather
-    than guessed. reasoning_effort is deliberately not pinned: it is a
-    single value, so setting it would collapse Zed's effort picker to
-    OpenRouter's default instead of the efforts the model supports.
+    than guessed. The model's default effort is exported as
+    reasoning_effort: Zed's field holds a single value, so the efforts
+    list collapses to OpenRouter's default in the picker, but without
+    it the entry has no effort levels at all.
     """
     entries: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
@@ -87,6 +88,17 @@ def zed_pins_for(selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 entry["supports_images"] = bool(row["supports_images"])
             if row.get("supports_reasoning"):
                 entry["mode"] = {"type": "adaptive"}
+                effort = row.get("default_effort")
+                if isinstance(effort, str) and effort.lower() in (
+                    "none",
+                    "minimal",
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max",
+                ):
+                    entry["reasoning_effort"] = effort.lower()
             entry["provider"] = {"order": [], "allow_fallbacks": False}
             by_id[model_id] = entry
             entries.append(entry)
@@ -105,7 +117,7 @@ def _set_zed_provider_pin(text: str, entry_def: dict[str, Any]) -> str:
     "body" wrapper like OpenCode's). An existing entry keeps every other
     key; provider.order, provider.allow_fallbacks, and — when the caller
     supplies them — display_name, max_tokens, supports_tools,
-    supports_images, and mode are set. Missing levels
+    supports_images, mode, and reasoning_effort are set. Missing levels
     are created without an api_url (Zed's OpenRouter default is already
     the OpenRouter endpoint); agent.default_model is never touched.
     """
@@ -177,7 +189,7 @@ def _set_zed_provider_pin(text: str, entry_def: dict[str, Any]) -> str:
         # Capability fields replace the API-fetched model's wholesale, so
         # a supplied one must land even when it is False (key presence,
         # not truthiness); unsupplied ones keep the entry's existing value.
-        for key in ("supports_tools", "supports_images", "mode"):
+        for key in ("supports_tools", "supports_images", "mode", "reasoning_effort"):
             if key in entry_def:
                 text = _set_entry(text, item_start, key, entry_def[key])
         return text

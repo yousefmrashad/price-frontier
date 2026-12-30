@@ -26,6 +26,8 @@ class TestZedPinsFor:
                 "supports_tools": True,
                 "supports_images": True,
                 "supports_reasoning": True,
+                "supported_efforts": ["high", "low"],
+                "default_effort": "high",
             },
             {"id": "c/d", "provider_tag": "y", "context_length": 0},
             {
@@ -36,6 +38,8 @@ class TestZedPinsFor:
                 "supports_tools": True,
                 "supports_images": True,
                 "supports_reasoning": True,
+                "supported_efforts": ["high", "low"],
+                "default_effort": "high",
             },
         ]
         # A custom entry replaces Zed's API-fetched model wholesale, so
@@ -52,6 +56,7 @@ class TestZedPinsFor:
                 "supports_tools": True,
                 "supports_images": True,
                 "mode": {"type": "adaptive"},
+                "reasoning_effort": "high",
                 "provider": {
                     "order": ["x/fp8", "z/fp4"],
                     "allow_fallbacks": False,
@@ -80,6 +85,20 @@ class TestZedPinsFor:
         assert entry["supports_tools"] is False
         assert entry["supports_images"] is False
         assert "mode" not in entry
+
+    def test_unknown_default_effort_is_not_exported(self):
+        rows = [
+            {
+                "id": "a/b",
+                "provider_tag": "x",
+                "context_length": 1000,
+                "supports_reasoning": True,
+                "default_effort": "bogus",
+            }
+        ]
+        (entry,) = zed_pins_for(rows)
+        assert entry["mode"] == {"type": "adaptive"}
+        assert "reasoning_effort" not in entry
 
 
 class TestResolveZedConfig:
@@ -169,6 +188,7 @@ class TestApplyZedUpdate:
             supports_tools=False,
             supports_images=True,
             mode={"type": "adaptive"},
+            reasoning_effort="low",
         )
         (entry,) = self._available(apply_zed_update(self.sample, [entry_def]))
         # A supplied False overwrites a stored True; omitted fields in
@@ -176,6 +196,7 @@ class TestApplyZedUpdate:
         assert entry["supports_tools"] is False
         assert entry["supports_images"] is True
         assert entry["mode"] == {"type": "adaptive"}
+        assert entry["reasoning_effort"] == "low"
         assert entry["display_name"] == "B"
         # ...and the result is stable under a second apply.
         once = apply_zed_update(self.sample, [entry_def])

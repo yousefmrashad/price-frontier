@@ -439,6 +439,14 @@ def main(
             if isinstance(architecture, dict)
             else None
         )
+        reasoning = model.get("reasoning")
+        reasoning = reasoning if isinstance(reasoning, dict) else {}
+        efforts = reasoning.get("supported_efforts")
+        supported_efforts = (
+            [str(e) for e in efforts] if isinstance(efforts, list) else None
+        )
+        default_effort = reasoning.get("default_effort")
+        default_effort = str(default_effort) if default_effort else None
 
         rows.append(
             {
@@ -457,6 +465,8 @@ def main(
                     if supported_params is None
                     else "reasoning" in supported_params
                 ),
+                "supported_efforts": supported_efforts,
+                "default_effort": default_effort,
                 "blended_per_mtok": blended,
                 "prompt_per_mtok": prices["prompt"],
                 "completion_per_mtok": prices["completion"],
