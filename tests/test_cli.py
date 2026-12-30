@@ -130,3 +130,52 @@ class TestOutArgument:
         )
         assert result.exit_code != 0
         assert "must be different files" in result.output
+
+
+class TestIncludeExclude:
+    def _invoke(self, monkeypatch: pytest.MonkeyPatch, args: list[str]) -> Any:
+        from typer.testing import CliRunner
+
+        import price_frontier.cli as pf
+
+        pricing = {"prompt": "0.000001", "completion": "0.000002"}
+        monkeypatch.setattr(
+            pf,
+            "fetch_models",
+            lambda *a, **k: [
+                {
+                    "id": "openai/gpt-5-mini",
+                    "name": "GPT-5 Mini",
+                    "context_length": 1000,
+                    "pricing": pricing,
+                },
+                {
+                    "id": "anthropic/claude-sonnet",
+                    "name": "Claude Sonnet",
+                    "context_length": 1000,
+                    "pricing": pricing,
+                },
+            ],
+        )
+        return CliRunner().invoke(app, ["--json", "--no-providers", *args])
+
+    def _ids(self, monkeypatch: pytest.MonkeyPatch, args: list[str]) -> list[str]:
+        result = self._invoke(monkeypatch, args)
+        assert result.exit_code == 0, result.output
+        return [m["id"] for m in json.loads(result.output)["models"]]
+
+    def test_exclude_matches_name_not_just_id(self, monkeypatch: pytest.MonkeyPatch):
+        # "GPT-5 Mini" (with a space) appears only in the display name.
+        assert self._ids(monkeypatch, ["--exclude", "GPT-5 Mini"]) == [
+            "anthropic/claude-sonnet"
+        ]
+
+    def test_exclude_matches_id(self, monkeypatch: pytest.MonkeyPatch):
+        assert self._ids(monkeypatch, ["--exclude", "anthropic"]) == [
+            "openai/gpt-5-mini"
+        ]
+
+    def test_include_matches_name(self, monkeypatch: pytest.MonkeyPatch):
+        assert self._ids(monkeypatch, ["--include", "Claude Sonnet"]) == [
+            "anthropic/claude-sonnet"
+        ]

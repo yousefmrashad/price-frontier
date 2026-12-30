@@ -9,8 +9,9 @@ model level and per provider.
 Blended cost model (defaults):
   - 1,000,000 input tokens per unit of work
   - --cache-hit-rate (0.85) of input tokens priced at input_cache_read
-  - remaining input tokens priced at prompt, unless --cache-write-share
-    routes a portion of them at input_cache_write
+  - remaining input tokens priced at prompt, except write tokens:
+    --cache-reads-per-write (read tokens per write token, 0 = ignore
+    writes) implies writes billed at input_cache_write
   - output tokens = --output-ratio (0.01) * input tokens, priced at completion
 
 The top --limit models are expanded per endpoint via /models/{id}/endpoints and
@@ -231,11 +232,11 @@ def main(
             "--output-ratio", help="output tokens per input token (default 0.01)"
         ),
     ] = 0.01,
-    cache_write_share: Annotated[
+    cache_reads_per_write: Annotated[
         float,
         typer.Option(
-            "--cache-write-share",
-            help="fraction of non-cached input tokens billed as cache writes (default 0.0)",
+            "--cache-reads-per-write",
+            help="reads per cache write; 0 = ignore writes (default)",
         ),
     ] = 0.0,
     max_blended: Annotated[
@@ -380,6 +381,8 @@ def main(
         )
     if output_ratio < 0:
         raise typer.BadParameter("must be >= 0", param_hint="--output-ratio")
+    if cache_reads_per_write < 0:
+        raise typer.BadParameter("must be >= 0", param_hint="--cache-reads-per-write")
     if update_config or update_zed:
         if as_json:
             fail(
@@ -406,7 +409,7 @@ def main(
         name = str(model.get("name", model_id))
         if include_re and not (include_re.search(model_id) or include_re.search(name)):
             continue
-        if exclude_re and exclude_re.search(model_id):
+        if exclude_re and (exclude_re.search(model_id) or exclude_re.search(name)):
             continue
 
         context = to_float(model.get("context_length")) or 0.0
@@ -421,7 +424,7 @@ def main(
             continue
 
         blended, prices = blended_per_mtok(
-            model.get("pricing"), cache_hit_rate, output_ratio, cache_write_share
+            model.get("pricing"), cache_hit_rate, output_ratio, cache_reads_per_write
         )
         if blended is None:
             continue
@@ -504,7 +507,7 @@ def main(
                 timeout=timeout,
                 cache_hit_rate=cache_hit_rate,
                 output_ratio=output_ratio,
-                cache_write_share=cache_write_share,
+                cache_reads_per_write=cache_reads_per_write,
                 provider_workers=provider_workers,
                 sessions=sessions,
                 zdr_keys=zdr_keys,
@@ -540,14 +543,16 @@ def main(
     assumptions = {
         "cache_hit_rate": cache_hit_rate,
         "output_ratio": output_ratio,
-        "cache_write_share": cache_write_share,
+        "cache_reads_per_write": cache_reads_per_write,
         "min_intelligence": min_intelligence,
         "limit": limit,
         "retention": retention.value,
     }
 
     if plot:
-        write_plot(provider_rows, plot, cache_hit_rate, output_ratio, cache_write_share)
+        write_plot(
+            provider_rows, plot, cache_hit_rate, output_ratio, cache_reads_per_write
+        )
 
     try:
         with _result_stream(out) as stream, contextlib.redirect_stdout(stream):
@@ -572,10 +577,13 @@ def main(
             # (Rich would otherwise squeeze/truncate columns to fit 80
             # when stdout is piped or redirected to an --out file).
             rconsole = Console(file=stream, width=240)
+            reads_per_write = (
+                f"{cache_reads_per_write:g}" if cache_reads_per_write > 0 else "off"
+            )
             rconsole.print(
                 f"models matched: {len(rows)}   showing: {len(models_shown)}   "
                 f"(cache_hit={cache_hit_rate:.0%}, output_ratio={output_ratio:.0%}, "
-                f"cache_write_share={cache_write_share:.0%}, retention={retention.value})",
+                f"reads_per_write={reads_per_write}, retention={retention.value})",
                 style="bold",
                 markup=False,
             )
@@ -607,7 +615,7 @@ def main(
 
             for note in (
                 "\nBLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used.",
-                "Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion",
+                "Blended = hit*cache_read + writes*cache_write + (1-hit-writes)*prompt + out*completion",
                 "DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)",
                 "ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)",
             ):

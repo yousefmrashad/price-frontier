@@ -25,7 +25,7 @@ class Settings:
     timeout: float
     cache_hit_rate: float
     output_ratio: float
-    cache_write_share: float
+    cache_reads_per_write: float
     provider_workers: int
     sessions: SessionFactory
     zdr_keys: set[tuple[str, str, str]] | None = None
@@ -52,7 +52,10 @@ def build_provider_rows(
                     ep.get("pricing") if isinstance(ep.get("pricing"), dict) else {}
                 )
                 provider_blended, pprices = blended_per_mtok(
-                    pricing, cfg.cache_hit_rate, cfg.output_ratio, cfg.cache_write_share
+                    pricing,
+                    cfg.cache_hit_rate,
+                    cfg.output_ratio,
+                    cfg.cache_reads_per_write,
                 )
                 if provider_blended is None:
                     continue

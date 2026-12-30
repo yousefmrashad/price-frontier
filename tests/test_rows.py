@@ -48,7 +48,7 @@ class TestBuildProviderRowsZdr:
             timeout=5.0,
             cache_hit_rate=0.0,
             output_ratio=0.0,
-            cache_write_share=0.0,
+            cache_reads_per_write=0.0,
             provider_workers=1,
             sessions=SessionFactory(None),
             zdr_keys=zdr_keys,

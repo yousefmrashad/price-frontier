@@ -16,9 +16,6 @@ from .jsonc import (
 OPENCODE_SCHEMA = "https://opencode.ai/config.json"
 
 
-OPENCODE_SCHEMA = "https://opencode.ai/config.json"
-
-
 def resolve_opencode_config(
     explicit: str | None, xdg_config_home: str | None, home: Path
 ) -> Path:

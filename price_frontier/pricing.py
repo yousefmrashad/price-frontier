@@ -51,7 +51,7 @@ def blended_per_mtok(
     pricing: dict[str, Any] | None,
     cache_hit_rate: float,
     output_ratio: float,
-    cache_write_share: float,
+    cache_reads_per_write: float,
 ) -> tuple[float | None, dict[str, Any]]:
     pricing = pricing or {}
     prompt = to_float(pricing.get("prompt"))
@@ -75,8 +75,15 @@ def blended_per_mtok(
         cache_write = cache_read
 
     uncached_share = 1.0 - cache_hit_rate
-    write_share = min(max(cache_write_share, 0.0), uncached_share)
-    write_tokens = uncached_share * write_share
+    # cache_reads_per_write is read tokens per write token (0 = ignore
+    # writes), so writes are hit_rate / reads_per_write of all input --
+    # capped at the misses, since writes cannot exceed them. A value
+    # below hit_rate / uncached_share therefore bills every miss as a
+    # write, which is the most write-heavy workload the hit rate allows.
+    if cache_reads_per_write > 0:
+        write_tokens = min(cache_hit_rate / cache_reads_per_write, uncached_share)
+    else:
+        write_tokens = 0.0
     fresh_tokens = uncached_share - write_tokens
 
     blended = (

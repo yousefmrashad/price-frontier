@@ -82,7 +82,7 @@ def write_plot(
     path: str,
     cache_hit_rate: float,
     output_ratio: float,
-    cache_write_share: float,
+    cache_reads_per_write: float,
 ) -> None:
     path = plot_path(path)
     points = plot_points(rows)
@@ -97,6 +97,9 @@ def write_plot(
     import plotly.graph_objects as go
 
     frontier = sorted(pareto_points(points), key=lambda r: r["throughput_p50"])
+    reads_per_write = (
+        f"{cache_reads_per_write:g}" if cache_reads_per_write > 0 else "off"
+    )
 
     fig = go.Figure(
         go.Scatter(
@@ -147,7 +150,7 @@ def write_plot(
                 "Cost vs throughput by model@endpoint"
                 f"<br><sup>color and size = intelligence index | "
                 f"cache_hit={cache_hit_rate:.0%}, output_ratio={output_ratio:.0%}, "
-                f"cache_write_share={cache_write_share:.0%}</sup>"
+                f"reads_per_write={reads_per_write}</sup>"
             )
         },
         xaxis_title="Throughput (tokens/sec, p50)",

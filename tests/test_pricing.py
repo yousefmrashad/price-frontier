@@ -84,25 +84,57 @@ class TestBlendedPerMtok:
         assert prices["cache_read_priced"] is True
         assert prices["cache_read"] == pytest.approx(1.0)
 
-    def test_cache_write_share_split(self):
+    def test_reads_per_write_split(self):
         prices_in = {
             **self.pricing,
             "input_cache_read": "0.000001",
             "input_cache_write": "0.000004",
         }
-        blended, _ = blended_per_mtok(prices_in, 0.5, 0.0, 0.5)
-        # 0.5 hit at 1, 0.5 uncached split evenly between write(4) and prompt(3)
+        blended, _ = blended_per_mtok(prices_in, 0.5, 0.0, 2.0)
+        # 0.5 hit at 1; reads/write=2 implies writes are 0.5/2=0.25 of all
+        # tokens at 4, leaving 0.25 fresh at prompt(3)
         assert blended == pytest.approx(0.5 * 1 + 0.25 * 4 + 0.25 * 3)
 
-    def test_write_share_is_clamped_to_uncached_share(self):
+    def test_writes_capped_at_misses(self):
         prices_in = {**self.pricing, "input_cache_write": "0.000009"}
-        blended, _ = blended_per_mtok(prices_in, 0.8, 0.0, 5.0)
-        # write_share is a fraction of the uncached tokens, so it clamps to 0.2:
-        # 0.8 at prompt(3), and the 0.2 uncached split 0.2/0.8 -> 0.04 write(9) + 0.16 prompt
-        assert blended == pytest.approx(0.8 * 3 + 0.04 * 9 + 0.16 * 3)
+        blended, _ = blended_per_mtok(prices_in, 0.8, 0.0, 1.0)
+        # reads/write=1 would imply writes are 0.8 of all tokens, but writes
+        # cannot exceed the 0.2 misses: 0.8 at prompt(3), 0.2 at write(9)
+        assert blended == pytest.approx(0.8 * 3 + 0.2 * 9)
 
-    def test_negative_write_share_clamped_to_zero(self):
-        _, prices = blended_per_mtok(self.pricing, 0.5, 0.0, -1.0)
+    def test_low_reads_per_write_bills_all_uncached_as_writes(self):
+        prices_in = {
+            **self.pricing,
+            "input_cache_read": "0.000001",
+            "input_cache_write": "0.000004",
+        }
+        blended, _ = blended_per_mtok(prices_in, 0.85, 0.0, 1.0)
+        # 0.85 hit at 1, all 0.15 uncached at write(4), none at prompt(3)
+        assert blended == pytest.approx(0.85 * 1 + 0.15 * 4)
+
+    def test_zero_reads_per_write_ignores_writes(self):
+        prices_in = {
+            **self.pricing,
+            "input_cache_read": "0.000001",
+            "input_cache_write": "0.000004",
+        }
+        blended, _ = blended_per_mtok(prices_in, 0.85, 0.0, 0.0)
+        # writes ignored: 0.85 hit at 1, all 0.15 uncached at prompt(3)
+        assert blended == pytest.approx(0.85 * 1 + 0.15 * 3)
+
+    def test_many_reads_per_write_amortizes_write_cost(self):
+        prices_in = {
+            **self.pricing,
+            "input_cache_read": "0.000001",
+            "input_cache_write": "0.000004",
+        }
+        blended, _ = blended_per_mtok(prices_in, 0.85, 0.0, 99.0)
+        writes = 0.85 / 99
+        assert blended == pytest.approx(0.85 * 1 + writes * 4 + (0.15 - writes) * 3)
+
+    def test_negative_reads_per_write_ignored(self):
+        blended, prices = blended_per_mtok(self.pricing, 0.5, 0.0, -1.0)
+        assert blended == pytest.approx(0.5 * 3 + 0.5 * 3)
         assert prices["prompt"] == pytest.approx(3.0)
 
     def test_zero_output_ratio_excludes_completion(self):

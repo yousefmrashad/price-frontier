@@ -25,15 +25,19 @@ input and output cost the same. Both are usually wrong for an agent workload,
 so the blended price is parameterized:
 
 ```
-blended = hit * cache_read
-        + (1 - hit) * [ write_share * cache_write + (1 - write_share) * prompt ]
-        + output_ratio * completion
+writes  = min(hit / reads_per_write, 1 - hit)   # 0 when reads_per_write is 0
+blended = hit * cache_read + writes * cache_write
+        + (1 - hit - writes) * prompt + output_ratio * completion
 ```
 
 Defaults reflect a cached agent loop: `--cache-hit-rate 0.85`,
-`--output-ratio 0.01`, `--cache-write-share 0.0`. Raise `--output-ratio` for
-chat or summarization; raise `--cache-write-share` for a workload that writes a
-large cache before reading it. When a provider does not publish
+`--output-ratio 0.01`, `--cache-reads-per-write 0` (writes ignored). Raise
+`--output-ratio` for chat or summarization. Set `--cache-reads-per-write`
+to the number of cache-read tokens you get per cache-write token —
+measurable from a bill as read tokens ÷ write tokens — when writes are
+worth modeling: a long-lived prefix might reach 99, a cache that expires
+between calls might not reach 1. Writes are capped at the misses, since
+write tokens cannot exceed uncached tokens. When a provider does not publish
 `input_cache_read`, the prompt price is substituted and the row is marked `~`.
 
 ## Install
@@ -97,8 +101,8 @@ price-frontier --limit 20 --json
 ```
 
 Pin Pareto endpoints in your OpenCode config. `--update-opencode-config`
-re-offers every Pareto row numbered (slowest first, like the plot frontier)
-after the tables; enter the numbers you want — comma-separated — and each
+re-offers every Pareto row numbered (cheapest blended first, throughput
+breaking ties) after the tables; enter the numbers you want — comma-separated — and each
 becomes a `providers.openrouter.models[<id>].body.provider.order` pin for
 that model@endpoint in the global `opencode.jsonc`. The top-level `"model"`
 key is never touched. The update is surgical (comments and unrelated keys
@@ -162,7 +166,7 @@ hovering a point names the endpoint.
 | --- | --- | --- |
 | `--cache-hit-rate` | `0.85` | Fraction of input tokens served from cache |
 | `--output-ratio` | `0.01` | Output tokens per input token |
-| `--cache-write-share` | `0.0` | Fraction of uncached input billed as cache writes |
+| `--cache-reads-per-write` | `0` | Cache-read tokens per cache-write token; `0` ignores writes (writes capped at misses) |
 | `--min-intelligence` | none | Drop models below this intelligence index |
 | `--with-intelligence-only` | off | Require an intelligence index |
 | `--max-blended` | none | Cap blended $/Mtok for models and endpoints |
