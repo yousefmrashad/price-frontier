@@ -24,6 +24,8 @@ class TestZedPinsFor:
                 "context_length": 128000,
                 "model_name": "Model B",
                 "supports_tools": True,
+                "supports_images": True,
+                "supports_reasoning": True,
             },
             {"id": "c/d", "provider_tag": "y", "context_length": 0},
             {
@@ -32,17 +34,24 @@ class TestZedPinsFor:
                 "context_length": 128000,
                 "model_name": "Model B",
                 "supports_tools": True,
+                "supports_images": True,
+                "supports_reasoning": True,
             },
         ]
-        # Only the required fields (name, max_tokens) plus a proper
-        # display_name and the pin: no supports_tools guessing. Unknown
-        # context falls back to Zed's 2,000,000 catalog default so the
-        # required max_tokens is always present.
+        # A custom entry replaces Zed's API-fetched model wholesale, so
+        # the capability fields the row carries must be emitted or Zed
+        # reads the gaps as defaults (no tools, no thinking). Unknown
+        # metadata is omitted, not guessed; unknown context falls back
+        # to Zed's 2,000,000 catalog default so the required max_tokens
+        # is always present.
         assert zed_pins_for(rows) == [
             {
                 "name": "a/b",
                 "display_name": "Model B",
                 "max_tokens": 128000,
+                "supports_tools": True,
+                "supports_images": True,
+                "mode": {"type": "adaptive"},
                 "provider": {
                     "order": ["x/fp8", "z/fp4"],
                     "allow_fallbacks": False,
@@ -55,6 +64,22 @@ class TestZedPinsFor:
                 "provider": {"order": ["y"], "allow_fallbacks": False},
             },
         ]
+
+    def test_emits_false_capabilities_when_metadata_says_so(self):
+        rows = [
+            {
+                "id": "a/b",
+                "provider_tag": "x",
+                "context_length": 1000,
+                "supports_tools": False,
+                "supports_images": False,
+                "supports_reasoning": False,
+            }
+        ]
+        (entry,) = zed_pins_for(rows)
+        assert entry["supports_tools"] is False
+        assert entry["supports_images"] is False
+        assert "mode" not in entry
 
 
 class TestResolveZedConfig:
@@ -137,6 +162,25 @@ class TestApplyZedUpdate:
         # keys the caller did not supply are left alone
         assert entry["supports_tools"] is True
 
+    def test_sets_capability_fields_on_existing_entry(self):
+        entry_def = _zed_entry(
+            "a/b",
+            ["x/fp8"],
+            supports_tools=False,
+            supports_images=True,
+            mode={"type": "adaptive"},
+        )
+        (entry,) = self._available(apply_zed_update(self.sample, [entry_def]))
+        # A supplied False overwrites a stored True; omitted fields in
+        # the preset entry (display_name/max_tokens) stay untouched.
+        assert entry["supports_tools"] is False
+        assert entry["supports_images"] is True
+        assert entry["mode"] == {"type": "adaptive"}
+        assert entry["display_name"] == "B"
+        # ...and the result is stable under a second apply.
+        once = apply_zed_update(self.sample, [entry_def])
+        assert apply_zed_update(once, [entry_def]) == once
+
     def test_appends_missing_entry_preserving_existing(self):
         new = _zed_entry("c/d", ["y"], max_tokens=2000)
         out = apply_zed_update(self.sample, [new])
@@ -197,3 +241,15 @@ class TestUpdateZedConfigFile:
         assert update_zed_config(config, entries) is False
         assert config.read_text(encoding="utf-8") == first
         assert (tmp_path / "settings.json.bak").read_text(encoding="utf-8") == original
+
+    def test_crlf_line_endings_preserved(self, tmp_path: Path):
+        config = tmp_path / "settings.json"
+        original = '{\r\n  // c\r\n  "agent": {},\r\n}\r\n'
+        config.write_bytes(original.encode("utf-8"))
+        entries = [_zed_entry("a/b", ["x/y"], supports_tools=True)]
+
+        assert update_zed_config(config, entries) is True
+        written = config.read_bytes()
+        assert b"\r\r" not in written
+        assert written.count(b"\r\n") == original.count("\r\n")
+        assert (tmp_path / "settings.json.bak").read_bytes() == original.encode("utf-8")

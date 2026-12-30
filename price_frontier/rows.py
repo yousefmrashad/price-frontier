@@ -89,6 +89,9 @@ def build_provider_rows(
                         "quantization": quantization,
                         "model_name": row.get("name"),
                         "context_length": int(ctx),
+                        "supports_tools": row.get("supports_tools"),
+                        "supports_images": row.get("supports_images"),
+                        "supports_reasoning": row.get("supports_reasoning"),
                         "max_completion_tokens": to_float(
                             ep.get("max_completion_tokens")
                         ),

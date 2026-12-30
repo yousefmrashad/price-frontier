@@ -47,12 +47,21 @@ def zed_pins_for(selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Zed available_models entries for the chosen rows, in entry order.
 
     Grouped like provider_pins_for (one entry per model, tags in typed
-    order) and carrying only what Zed requires plus the picker's label:
-    name, a proper display_name (the model's name as OpenRouter lists it,
-    falling back to the id), max_tokens (the row's context length, or
-    Zed's own 2,000,000 catalog default when unknown, so the field Zed's
-    settings schema requires is always present), and the provider pin.
-    Optional fields such as supports_tools are not guessed at.
+    order). A custom available_models entry replaces the model Zed
+    fetched from OpenRouter wholesale, so the entry must carry the
+    fields that entry would have had or Zed reads the gaps as defaults
+    (omitted supports_tools is "Tools Unsupported", omitted mode loses
+    reasoning): name, a proper display_name (the model's name as
+    OpenRouter lists it, falling back to the id), max_tokens (the row's
+    context length, or Zed's own 2,000,000 catalog default when unknown,
+    so the field Zed's settings schema requires is always present), and
+    — when the row's metadata says — supports_tools, supports_images,
+    and mode {"type": "adaptive"} for reasoning-capable models, mirroring
+    Zed's own derivation from OpenRouter's supported_parameters and
+    architecture. Fields the metadata does not say are omitted rather
+    than guessed. reasoning_effort is deliberately not pinned: it is a
+    single value, so setting it would collapse Zed's effort picker to
+    OpenRouter's default instead of the efforts the model supports.
     """
     entries: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
@@ -71,8 +80,14 @@ def zed_pins_for(selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "name": model_id,
                 "display_name": proper_name or model_id,
                 "max_tokens": max_tokens,
-                "provider": {"order": [], "allow_fallbacks": False},
             }
+            if row.get("supports_tools") is not None:
+                entry["supports_tools"] = bool(row["supports_tools"])
+            if row.get("supports_images") is not None:
+                entry["supports_images"] = bool(row["supports_images"])
+            if row.get("supports_reasoning"):
+                entry["mode"] = {"type": "adaptive"}
+            entry["provider"] = {"order": [], "allow_fallbacks": False}
             by_id[model_id] = entry
             entries.append(entry)
         tag = _row_tag(row)
@@ -89,7 +104,8 @@ def _set_zed_provider_pin(text: str, entry_def: dict[str, Any]) -> str:
     the routing preferences sit directly on the entry as "provider" (no
     "body" wrapper like OpenCode's). An existing entry keeps every other
     key; provider.order, provider.allow_fallbacks, and — when the caller
-    supplies them — display_name and max_tokens are set. Missing levels
+    supplies them — display_name, max_tokens, supports_tools,
+    supports_images, and mode are set. Missing levels
     are created without an api_url (Zed's OpenRouter default is already
     the OpenRouter endpoint); agent.default_model is never touched.
     """
@@ -158,6 +174,12 @@ def _set_zed_provider_pin(text: str, entry_def: dict[str, Any]) -> str:
             )
         if entry_def.get("max_tokens"):
             text = _set_entry(text, item_start, "max_tokens", entry_def["max_tokens"])
+        # Capability fields replace the API-fetched model's wholesale, so
+        # a supplied one must land even when it is False (key presence,
+        # not truthiness); unsupplied ones keep the entry's existing value.
+        for key in ("supports_tools", "supports_images", "mode"):
+            if key in entry_def:
+                text = _set_entry(text, item_start, key, entry_def[key])
         return text
     return _append_array_item(text, arr_start, entry_def)
 

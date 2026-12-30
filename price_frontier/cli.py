@@ -428,12 +428,35 @@ def main(
         if max_blended is not None and blended > max_blended:
             continue
 
+        # Capability metadata the Zed config updater needs (see
+        # zed_pins_for): derived from the same OpenRouter fields Zed
+        # itself derives them from. None means the payload did not say.
+        supported = model.get("supported_parameters")
+        supported_params = supported if isinstance(supported, list) else None
+        architecture = model.get("architecture")
+        modalities = (
+            architecture.get("input_modalities")
+            if isinstance(architecture, dict)
+            else None
+        )
+
         rows.append(
             {
                 "id": model_id,
                 "name": name,
                 "intelligence_index": index,
                 "context_length": int(context),
+                "supports_tools": (
+                    None if supported_params is None else "tools" in supported_params
+                ),
+                "supports_images": (
+                    None if not isinstance(modalities, list) else "image" in modalities
+                ),
+                "supports_reasoning": (
+                    None
+                    if supported_params is None
+                    else "reasoning" in supported_params
+                ),
                 "blended_per_mtok": blended,
                 "prompt_per_mtok": prices["prompt"],
                 "completion_per_mtok": prices["completion"],

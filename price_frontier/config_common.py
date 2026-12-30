@@ -49,5 +49,7 @@ def _write_updated_config(path: Path, transform: Callable[[str | None], str]) ->
     path.parent.mkdir(parents=True, exist_ok=True)
     if original is not None:
         path.with_name(path.name + ".bak").write_bytes(original)
-    path.write_text(new_text, encoding="utf-8")
+    # newline="" keeps the file's existing line endings byte-for-byte:
+    # the default translation would turn CRLF into CR-CRLF on Windows.
+    path.write_text(new_text, encoding="utf-8", newline="")
     return True
