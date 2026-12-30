@@ -684,7 +684,7 @@ class TestBuildProviderRowsZdr:
         endpoint: dict[str, Any],
         zdr_keys: set[tuple[str, str, str]] | None,
     ) -> Settings:
-        import price_frontier.cli as pf
+        import price_frontier.rows as pf
 
         def fake_fetch(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
             return [endpoint]
@@ -1078,8 +1078,11 @@ class TestOutArgument:
             ],
         )
         monkeypatch.setattr(pf, "fetch_zdr_keys", lambda *a, **k: set())
+        # build_provider_rows lives in rows.py now; patch where it is used.
+        import price_frontier.rows as rows_pf
+
         monkeypatch.setattr(
-            pf,
+            rows_pf,
             "fetch_endpoints",
             lambda *a, **k: [
                 {

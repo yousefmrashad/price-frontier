@@ -11,6 +11,7 @@ build/
 *.svg
 *.png
 !docs/*.png
+!price_frontier/assets/plot_search_panel.html
 
 # scratch output
 out.txt

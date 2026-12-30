@@ -18,26 +18,17 @@ from .api import (
 )
 from .cli import (
     OPENCODE_SCHEMA,
-    Settings,
     app,
     apply_opencode_update,
     apply_zed_update,
-    build_provider_rows,
-    hover_text,
-    inject_plot_search,
     main,
-    money,
     offer_config_update,
     parse_pareto_selection,
-    plot_path,
     provider_pins_for,
     resolve_opencode_config,
     resolve_zed_config,
-    retention_label,
-    retention_mark,
     update_opencode_config,
     update_zed_config,
-    write_plot,
     zed_pins_for,
 )
 from .jsonc import _strip_jsonc
@@ -52,6 +43,7 @@ from .models import (
 )
 from .output import console, err_console, fail
 from .pareto import pareto_offer_rows, pareto_points, plot_points
+from .plot import hover_text, inject_plot_search, plot_path, write_plot
 from .pricing import (
     PERCENTILE_KEYS,
     TOKENS,
@@ -64,6 +56,8 @@ from .pricing import (
     throughput_percentiles,
     to_float,
 )
+from .rows import Settings, build_provider_rows
+from .tables import money, retention_label, retention_mark
 
 __all__ = [
     "API_BASE",
