@@ -21,17 +21,20 @@ interactive --plot of cost against throughput.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import sys
 import threading
 import urllib.parse
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, NoReturn, Protocol
+from typing import Annotated, Any, NoReturn, Protocol, TextIO
 
 import requests
 import typer
@@ -76,6 +79,21 @@ def fail(message: str) -> NoReturn:
     """
     typer.secho(f"error: {message}", fg=typer.colors.RED, err=True)
     raise typer.Exit(1)
+
+
+@contextmanager
+def _result_stream(path: str | None) -> Generator[TextIO]:
+    """Where the table/JSON result goes: stdout, or the --out file.
+
+    Only the result emission runs under this stream; status notices (the
+    --plot "wrote ..." lines) and the interactive Pareto prompt stay on
+    stdout so they remain visible when the result itself is filed away.
+    """
+    if path is None:
+        yield sys.stdout
+        return
+    with open(path, "w", encoding="utf-8") as handle:
+        yield handle
 
 
 class JsonResponse(Protocol):
@@ -1557,6 +1575,14 @@ def main(
             help="write an interactive blended-cost scatter to PATH (.html default)",
         ),
     ] = None,
+    out: Annotated[
+        str | None,
+        typer.Option(
+            "--out",
+            metavar="PATH",
+            help="write the table/JSON result to PATH instead of stdout",
+        ),
+    ] = None,
     update_config: Annotated[
         bool,
         typer.Option(
@@ -1588,6 +1614,9 @@ def main(
             fail(
                 "--update-opencode-config prompts interactively; stdin is not a terminal"
             )
+
+    if out and plot and Path(out).resolve() == Path(plot_path(plot)).resolve():
+        fail("--out and --plot must be different files")
 
     include_re = re.compile(include, re.IGNORECASE) if include else None
     exclude_re = re.compile(exclude, re.IGNORECASE) if exclude else None
@@ -1711,123 +1740,133 @@ def main(
     if plot:
         write_plot(provider_rows, plot, cache_hit_rate, output_ratio, cache_write_share)
 
-    if as_json:
-        print(
-            json.dumps(
-                {
-                    "assumptions": assumptions,
-                    "count": len(models_shown),
-                    "models": models_shown,
-                    "provider_count": len(provider_rows),
-                    "providers": provider_rows,
-                },
-                indent=2,
-            )
-        )
-        return
-
-    print(
-        f"models matched: {len(rows)}   showing: {len(models_shown)}   "
-        f"(cache_hit={cache_hit_rate:.0%}, output_ratio={output_ratio:.0%}, "
-        f"cache_write_share={cache_write_share:.0%}, retention={retention.value})"
-    )
-
-    header = (
-        f"{'ID':<52} {'INTL':>5} {'CTX':>9} {'BLEND':>11} {'PROMPT':>10} "
-        f"{'COMPL':>10} {'CACHE_R':>9} {'CR?':>3}"
-    )
-    print(header)
-    print("-" * len(header))
-    for row in models_shown:
-        intl = (
-            ""
-            if row["intelligence_index"] is None
-            else format(row["intelligence_index"], ".1f")
-        )
-        print(
-            f"{row['id'][:52]:<52} {intl:>5} {row['context_length']:>9,} "
-            f"{money(row['blended_per_mtok']):>11} {money(row['prompt_per_mtok']):>10} "
-            f"{money(row['completion_per_mtok']):>10} {money(row['cache_read_per_mtok']):>9} "
-            f"{'' if row['cache_read_priced'] else '~':>3}"
-        )
-
-    if no_providers:
-        print("\n(per-provider join skipped: --no-providers)")
-    elif not provider_rows:
-        if retention is not Retention.ALL:
-            print(
-                f"\nno provider endpoint data returned for --retention {retention.value}"
-            )
-        else:
-            print("\nno provider endpoint data returned")
-    else:
-        print(
-            f"\njoined on endpoint - {len(provider_rows)} rows across "
-            f"{len({r['id'] for r in provider_rows})} models"
-        )
-        if tps is TpsMode.P50:
-            tps_col, tps_width = "TPS_P50", 8
-        elif tps is TpsMode.AVG:
-            tps_col, tps_width = "TPS_AVG", 8
-        else:
-            tps_col, tps_width = "TPS 50/75/90/95/99", 17
-        pheader = (
-            f"{'ENDPOINT':<30} {'MODEL':<46} {'QUANT':<10} {tps_col:>{tps_width}} "
-            f"{'MODEL_B':>11} {'PROV_B':>11} {'DELTA':>11} {'P_PROMPT':>10} "
-            f"{'P_COMPL':>10} {'P_CR':>9} {'CR?':>3} {'ZDR':>3}"
-        )
-        print(pheader)
-        print("-" * len(pheader))
-        for r in provider_rows:
-            quant = str(r["quantization"] or "-")[:10]
-            intl = (
-                ""
-                if r["intelligence_index"] is None
-                else format(r["intelligence_index"], ".1f")
-            )
-            if tps is TpsMode.P50:
-                p50 = r["throughput_p50"]
-                tps_val = "-" if p50 is None else f"{p50:.0f}"
-            elif tps is TpsMode.AVG:
-                avg = r["throughput_avg"]
-                tps_val = "-" if avg is None else f"{avg:.0f}"
-            else:
-                pcts = r["throughput_percentiles"]
-                tps_val = (
-                    "/".join(f"{pcts[p]:.0f}" for p in PERCENTILE_KEYS if p in pcts)
-                    if pcts
-                    else "-"
+    try:
+        with _result_stream(out) as stream, contextlib.redirect_stdout(stream):
+            if as_json:
+                print(
+                    json.dumps(
+                        {
+                            "assumptions": assumptions,
+                            "count": len(models_shown),
+                            "models": models_shown,
+                            "provider_count": len(provider_rows),
+                            "providers": provider_rows,
+                        },
+                        indent=2,
+                    )
                 )
+                return
+
             print(
-                f"{(r.get('endpoint') or r['provider_name'])[:30]:<30} {(r['id'] + ' ' + intl)[:46]:<46} "
-                f"{quant:<10} {tps_val:>{tps_width}} "
-                f"{money(r['model_blended_per_mtok']):>11} "
-                f"{money(r['provider_blended_per_mtok']):>11} "
-                f"{money(r['delta_vs_model']):>11} "
-                f"{money(r['provider_prompt_per_mtok']):>10} "
-                f"{money(r['provider_completion_per_mtok']):>10} "
-                f"{money(r['provider_cache_read_per_mtok']):>9} "
-                f"{'' if r['provider_cache_read_priced'] else '~':>3} "
-                f"{retention_mark(r.get('zdr')):>3}"
+                f"models matched: {len(rows)}   showing: {len(models_shown)}   "
+                f"(cache_hit={cache_hit_rate:.0%}, output_ratio={output_ratio:.0%}, "
+                f"cache_write_share={cache_write_share:.0%}, retention={retention.value})"
             )
 
-    print(
-        "\nBLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used."
-    )
-    print(
-        "Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion"
-    )
-    print(
-        "DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)"
-    )
-    print(
-        "ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)"
-    )
-    if any(not r["throughput_percentiles"] for r in provider_rows) and not api_key:
-        print(
-            "TPS = throughput tokens/sec percentiles; all '-' because no --api-key/"
-            "$OPENROUTER_API_KEY was set (endpoint stats require auth)."
-        )
+            header = (
+                f"{'ID':<52} {'INTL':>5} {'CTX':>9} {'BLEND':>11} {'PROMPT':>10} "
+                f"{'COMPL':>10} {'CACHE_R':>9} {'CR?':>3}"
+            )
+            print(header)
+            print("-" * len(header))
+            for row in models_shown:
+                intl = (
+                    ""
+                    if row["intelligence_index"] is None
+                    else format(row["intelligence_index"], ".1f")
+                )
+                print(
+                    f"{row['id'][:52]:<52} {intl:>5} {row['context_length']:>9,} "
+                    f"{money(row['blended_per_mtok']):>11} {money(row['prompt_per_mtok']):>10} "
+                    f"{money(row['completion_per_mtok']):>10} {money(row['cache_read_per_mtok']):>9} "
+                    f"{'' if row['cache_read_priced'] else '~':>3}"
+                )
+
+            if no_providers:
+                print("\n(per-provider join skipped: --no-providers)")
+            elif not provider_rows:
+                if retention is not Retention.ALL:
+                    print(
+                        f"\nno provider endpoint data returned for --retention {retention.value}"
+                    )
+                else:
+                    print("\nno provider endpoint data returned")
+            else:
+                print(
+                    f"\njoined on endpoint - {len(provider_rows)} rows across "
+                    f"{len({r['id'] for r in provider_rows})} models"
+                )
+                if tps is TpsMode.P50:
+                    tps_col, tps_width = "TPS_P50", 8
+                elif tps is TpsMode.AVG:
+                    tps_col, tps_width = "TPS_AVG", 8
+                else:
+                    tps_col, tps_width = "TPS 50/75/90/95/99", 17
+                pheader = (
+                    f"{'ENDPOINT':<30} {'MODEL':<46} {'QUANT':<10} {tps_col:>{tps_width}} "
+                    f"{'MODEL_B':>11} {'PROV_B':>11} {'DELTA':>11} {'P_PROMPT':>10} "
+                    f"{'P_COMPL':>10} {'P_CR':>9} {'CR?':>3} {'ZDR':>3}"
+                )
+                print(pheader)
+                print("-" * len(pheader))
+                for r in provider_rows:
+                    quant = str(r["quantization"] or "-")[:10]
+                    intl = (
+                        ""
+                        if r["intelligence_index"] is None
+                        else format(r["intelligence_index"], ".1f")
+                    )
+                    if tps is TpsMode.P50:
+                        p50 = r["throughput_p50"]
+                        tps_val = "-" if p50 is None else f"{p50:.0f}"
+                    elif tps is TpsMode.AVG:
+                        avg = r["throughput_avg"]
+                        tps_val = "-" if avg is None else f"{avg:.0f}"
+                    else:
+                        pcts = r["throughput_percentiles"]
+                        tps_val = (
+                            "/".join(
+                                f"{pcts[p]:.0f}" for p in PERCENTILE_KEYS if p in pcts
+                            )
+                            if pcts
+                            else "-"
+                        )
+                    print(
+                        f"{(r.get('endpoint') or r['provider_name'])[:30]:<30} {(r['id'] + ' ' + intl)[:46]:<46} "
+                        f"{quant:<10} {tps_val:>{tps_width}} "
+                        f"{money(r['model_blended_per_mtok']):>11} "
+                        f"{money(r['provider_blended_per_mtok']):>11} "
+                        f"{money(r['delta_vs_model']):>11} "
+                        f"{money(r['provider_prompt_per_mtok']):>10} "
+                        f"{money(r['provider_completion_per_mtok']):>10} "
+                        f"{money(r['provider_cache_read_per_mtok']):>9} "
+                        f"{'' if r['provider_cache_read_priced'] else '~':>3} "
+                        f"{retention_mark(r.get('zdr')):>3}"
+                    )
+
+            print(
+                "\nBLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used."
+            )
+            print(
+                "Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion"
+            )
+            print(
+                "DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)"
+            )
+            print(
+                "ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)"
+            )
+            if (
+                any(not r["throughput_percentiles"] for r in provider_rows)
+                and not api_key
+            ):
+                print(
+                    "TPS = throughput tokens/sec percentiles; all '-' because no --api-key/"
+                    "$OPENROUTER_API_KEY was set (endpoint stats require auth)."
+                )
+
+    except OSError as exc:
+        fail(f"could not write {out}: {exc}")
 
     if update_config:
         offer_opencode_update(

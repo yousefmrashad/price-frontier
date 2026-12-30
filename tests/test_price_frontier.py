@@ -1034,3 +1034,76 @@ class TestHelpTextLength:
             if len(param.help or "") > 80
         }
         assert long_help == {}
+
+
+class TestOutArgument:
+    def _invoke(self, monkeypatch: pytest.MonkeyPatch, args: list[str]) -> Any:
+        from typer.testing import CliRunner
+
+        import price_frontier as pf
+
+        pricing = {"prompt": "0.000001", "completion": "0.000002"}
+        monkeypatch.setattr(
+            pf,
+            "fetch_models",
+            lambda *a, **k: [
+                {
+                    "id": "a/b",
+                    "name": "B",
+                    "context_length": 1000,
+                    "pricing": pricing,
+                }
+            ],
+        )
+        monkeypatch.setattr(pf, "fetch_zdr_keys", lambda *a, **k: set())
+        monkeypatch.setattr(
+            pf,
+            "fetch_endpoints",
+            lambda *a, **k: [
+                {
+                    "provider_name": "X",
+                    "tag": "x",
+                    "model_id": "a/b",
+                    "pricing": pricing,
+                }
+            ],
+        )
+        return CliRunner().invoke(app, args)
+
+    def test_table_goes_to_out_file_not_stdout(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        out = tmp_path / "result.txt"
+        result = self._invoke(monkeypatch, ["--out", str(out), "--limit", "1"])
+        assert result.exit_code == 0, result.output
+        assert "models matched" not in result.output
+        text = out.read_text(encoding="utf-8")
+        assert "models matched" in text
+        assert "a/b" in text
+
+    def test_json_goes_to_out_file(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        out = tmp_path / "result.json"
+        result = self._invoke(
+            monkeypatch, ["--json", "--out", str(out), "--limit", "1"]
+        )
+        assert result.exit_code == 0, result.output
+        assert result.output.strip() == ""
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        assert payload["count"] == 1
+
+    def test_default_still_stdout(self, monkeypatch: pytest.MonkeyPatch):
+        result = self._invoke(monkeypatch, ["--limit", "1"])
+        assert result.exit_code == 0, result.output
+        assert "models matched" in result.output
+
+    def test_out_must_differ_from_plot(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        target = tmp_path / "plot.html"
+        result = self._invoke(
+            monkeypatch, ["--plot", str(target), "--out", str(target)]
+        )
+        assert result.exit_code != 0
+        assert "must be different files" in result.output

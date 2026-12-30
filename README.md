@@ -171,6 +171,7 @@ hovering a point names the endpoint.
 | `--tps` | `p50` | `p50`, `avg`, or `percentiles` for the throughput column |
 | `--plot PATH` | none | Write an interactive HTML scatter |
 | `--json` | off | Emit JSON instead of a table |
+| `--out PATH` | stdout | Write the table/JSON result to PATH instead of stdout (status and prompt output stay on stdout) |
 | `--update-opencode-config` | off | After the tables, offer every Pareto row numbered and pin the entered numbers in the global `opencode.jsonc` (interactive only) |
 | `--opencode-config PATH` | global `opencode.jsonc` | Config file for `--update-opencode-config` |
 | `--api-key` | `$OPENROUTER_API_KEY` | OpenRouter key; needed for throughput |
