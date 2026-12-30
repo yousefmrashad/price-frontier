@@ -16,18 +16,17 @@ from .api import (
     provider_slug,
     zdr_key,
 )
-from .cli import (
+from .cli import app, main, offer_config_update, parse_pareto_selection
+from .config_common import provider_pins_for
+from .config_opencode import (
     OPENCODE_SCHEMA,
-    app,
     apply_opencode_update,
-    apply_zed_update,
-    main,
-    offer_config_update,
-    parse_pareto_selection,
-    provider_pins_for,
     resolve_opencode_config,
-    resolve_zed_config,
     update_opencode_config,
+)
+from .config_zed import (
+    apply_zed_update,
+    resolve_zed_config,
     update_zed_config,
     zed_pins_for,
 )

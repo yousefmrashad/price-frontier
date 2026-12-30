@@ -1051,9 +1051,9 @@ class TestHelpTextLength:
 
         command = get_command(app)
         long_help = {
-            param.opts[0]: param.help
+            param.opts[0]: getattr(param, "help", None)
             for param in command.params
-            if len(param.help or "") > 80
+            if len(getattr(param, "help", None) or "") > 80
         }
         assert long_help == {}
 
