@@ -853,7 +853,7 @@ class TestParetoOfferRows:
             "pareto": pareto,
         }
 
-    def test_filters_to_pareto_and_sorts_by_throughput(self):
+    def test_filters_to_pareto_and_sorts_by_blended(self):
         slow, fast, dominated = (
             self._row(10, 1.0),
             self._row(100, 5.0),
@@ -863,6 +863,24 @@ class TestParetoOfferRows:
 
     def test_unmarked_rows_excluded(self):
         assert pareto_offer_rows([{"throughput_p50": 1.0}]) == []
+
+    def test_sorts_globally_by_blended_not_grouped_by_model(self):
+        def row(model: str, tps: float, price: float) -> dict[str, Any]:
+            return {
+                "id": model,
+                "throughput_p50": tps,
+                "provider_blended_per_mtok": price,
+                "pareto": True,
+            }
+
+        rows = [row("a/b", 300, 0.5), row("c/d", 100, 2.0), row("a/b", 50, 1.0)]
+        ordered = pareto_offer_rows(rows)
+        # pure blended order: same-model rows interleave freely
+        assert [(r["id"], r["provider_blended_per_mtok"]) for r in ordered] == [
+            ("a/b", 0.5),
+            ("a/b", 1.0),
+            ("c/d", 2.0),
+        ]
 
 
 class TestProviderPinsFor:

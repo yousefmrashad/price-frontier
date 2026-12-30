@@ -38,11 +38,20 @@ from typing import Annotated, Any, NoReturn, Protocol, TextIO
 
 import requests
 import typer
+from rich import box
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
 
 API_BASE = "https://openrouter.ai/api/v1"
 MODELS_URL = f"{API_BASE}/models"
 TOKENS = 1_000_000
 USER_AGENT = "price-frontier/0.1.0"
+
+# Default Rich consoles resolve sys.stdout/stderr at print time, so the
+# --out redirect_stdout in main() captures table output correctly.
+console = Console()
+err_console = Console(stderr=True)
 
 
 class SortKey(str, Enum):
@@ -77,7 +86,7 @@ def fail(message: str) -> NoReturn:
     typer.BadParameter is for argument validation and renders every failure as
     "Invalid value for <flag>", which is wrong for a bad URL or a 5xx.
     """
-    typer.secho(f"error: {message}", fg=typer.colors.RED, err=True)
+    err_console.print(f"error: {message}", style="red", markup=False)
     raise typer.Exit(1)
 
 
@@ -879,32 +888,124 @@ def write_plot(
     except (OSError, ValueError) as exc:
         fail(f"could not write {path}: {exc}")
 
-    typer.secho(
+    console.print(
         f"wrote {path} ({len(points)} of {len(rows)} provider rows had both "
         f"throughput and an intelligence index)",
-        fg=typer.colors.GREEN,
+        style="green",
+        markup=False,
     )
-    typer.echo(
+    console.print(
         "open it in a browser: search by model or endpoint slug, hover a point "
-        "for the full price/throughput breakdown, click a point to pin it"
+        "for the full price/throughput breakdown, click a point to pin it",
+        style="dim",
     )
+
+
+def _model_table(rows: list[dict[str, Any]]) -> Table:
+    """The model table as a Rich table; cells are Text so model ids are
+    never interpreted as Rich markup."""
+    table = Table(header_style="bold cyan", box=box.SIMPLE, show_lines=False)
+    table.add_column("ID", no_wrap=True)
+    table.add_column("INTL", justify="right")
+    table.add_column("CTX", justify="right")
+    table.add_column("BLEND", justify="right")
+    table.add_column("PROMPT", justify="right")
+    table.add_column("COMPL", justify="right")
+    table.add_column("CACHE_R", justify="right")
+    table.add_column("CR?", justify="right")
+    for row in rows:
+        intl = (
+            ""
+            if row["intelligence_index"] is None
+            else format(row["intelligence_index"], ".1f")
+        )
+        table.add_row(
+            Text(str(row["id"])),
+            Text(intl),
+            Text(f"{row['context_length']:,}"),
+            Text(money(row["blended_per_mtok"])),
+            Text(money(row["prompt_per_mtok"])),
+            Text(money(row["completion_per_mtok"])),
+            Text(money(row["cache_read_per_mtok"])),
+            Text("" if row["cache_read_priced"] else "~"),
+        )
+    return table
+
+
+def _provider_table(rows: list[dict[str, Any]], tps: TpsMode) -> Table:
+    """The per-endpoint table as a Rich table (see _model_table)."""
+    if tps is TpsMode.P50:
+        tps_col = "TPS_P50"
+    elif tps is TpsMode.AVG:
+        tps_col = "TPS_AVG"
+    else:
+        tps_col = "TPS 50/75/90/95/99"
+    table = Table(header_style="bold cyan", box=box.SIMPLE, show_lines=False)
+    table.add_column("ENDPOINT", no_wrap=True)
+    table.add_column("MODEL", no_wrap=True)
+    table.add_column("QUANT", no_wrap=True)
+    table.add_column(tps_col, justify="right")
+    table.add_column("MODEL_B", justify="right")
+    table.add_column("PROV_B", justify="right")
+    table.add_column("DELTA", justify="right")
+    table.add_column("P_PROMPT", justify="right")
+    table.add_column("P_COMPL", justify="right")
+    table.add_column("P_CR", justify="right")
+    table.add_column("CR?", justify="right")
+    table.add_column("ZDR", justify="right")
+    for r in rows:
+        quant = str(r["quantization"] or "-")[:10]
+        intl = (
+            ""
+            if r["intelligence_index"] is None
+            else format(r["intelligence_index"], ".1f")
+        )
+        if tps is TpsMode.P50:
+            p50 = r["throughput_p50"]
+            tps_val = "-" if p50 is None else f"{p50:.0f}"
+        elif tps is TpsMode.AVG:
+            avg = r["throughput_avg"]
+            tps_val = "-" if avg is None else f"{avg:.0f}"
+        else:
+            pcts = r["throughput_percentiles"]
+            tps_val = (
+                "/".join(f"{pcts[p]:.0f}" for p in PERCENTILE_KEYS if p in pcts)
+                if pcts
+                else "-"
+            )
+        delta = money(r["delta_vs_model"])
+        table.add_row(
+            Text(str(r.get("endpoint") or r["provider_name"])),
+            Text(f"{r['id']} {intl}".strip()),
+            Text(quant),
+            Text(tps_val),
+            Text(money(r["model_blended_per_mtok"])),
+            Text(money(r["provider_blended_per_mtok"])),
+            Text(delta, style="bold" if delta.startswith("$-") else ""),
+            Text(money(r["provider_prompt_per_mtok"])),
+            Text(money(r["provider_completion_per_mtok"])),
+            Text(money(r["provider_cache_read_per_mtok"])),
+            Text("" if r["provider_cache_read_priced"] else "~"),
+            Text(retention_mark(r.get("zdr"))),
+        )
+    return table
 
 
 OPENCODE_SCHEMA = "https://opencode.ai/config.json"
 
 
 def pareto_offer_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Pareto rows marked by main(), slowest first, as offered for writing.
+    """Pareto rows marked by main(), cheapest blended first, for writing.
 
-    main() already flagged each row with "pareto"; the offer list sorts by
-    throughput p50 so the numbers run left-to-right along the frontier the
-    way --plot draws it, cheapest-per-speed first rather than in whatever
-    order the current --provider-sort left the table in.
+    main() already flagged each row with "pareto"; the offer list sorts
+    globally by provider blended $/Mtok (throughput breaks ties) rather
+    than in whatever order the current --provider-sort left the table in.
+    Same-model rows are told apart by color in the offer table, not by
+    grouping.
     """
-    offers = [r for r in rows if r.get("pareto")]
     return sorted(
-        offers,
-        key=lambda r: (r["throughput_p50"], r["provider_blended_per_mtok"]),
+        (r for r in rows if r.get("pareto")),
+        key=lambda r: (r["provider_blended_per_mtok"], r["throughput_p50"]),
     )
 
 
@@ -1514,17 +1615,42 @@ def offer_config_update(
     """
     offers = pareto_offer_rows(rows)
     if not offers:
-        typer.secho(
+        console.print(
             "no Pareto frontier rows to offer (they need throughput and an "
             "intelligence index); config not updated",
-            fg=typer.colors.YELLOW,
+            style="yellow",
         )
         return
     targets = ", ".join(str(p) for p in (opencode_path, zed_path) if p is not None)
-    typer.echo(f"\nPareto frontier - enter numbers to pin in {targets}")
-    typer.echo(
+    console.print(
+        f"\nPareto frontier - enter numbers to pin in {targets}",
+        style="bold",
+        markup=False,
+    )
+    console.print(
         "comma-separated; each number pins that model@endpoint in the "
-        "target config(s); empty answer cancels"
+        "target config(s); empty answer cancels",
+        style="dim",
+    )
+    pareto_table = Table(header_style="bold cyan", box=box.SIMPLE, show_lines=False)
+    pareto_table.add_column("#", justify="right")
+    pareto_table.add_column("MODEL@ENDPOINT", no_wrap=True)
+    pareto_table.add_column("BLENDED", justify="right")
+    pareto_table.add_column("TPS", justify="right")
+    pareto_table.add_column("INTL", justify="right")
+    # One color per model, assigned in order of first appearance in the
+    # blended-sorted list and cycled, so a model's providers share a color
+    # wherever they land in the table.
+    model_colors: dict[str, str] = {}
+    palette = (
+        "cyan",
+        "magenta",
+        "green",
+        "yellow",
+        "blue",
+        "bright_cyan",
+        "bright_magenta",
+        "bright_green",
     )
     for number, row in enumerate(offers, 1):
         endpoint = row.get("endpoint") or row["provider_name"]
@@ -1534,24 +1660,30 @@ def offer_config_update(
             else f"{row['intelligence_index']:.1f}"
         )
         tps = "-" if row["throughput_p50"] is None else f"{row['throughput_p50']:.0f}"
-        typer.echo(
-            f"  {number}. {row['id']}@{endpoint}  "
-            f"blended {money(row['provider_blended_per_mtok'])}/Mtok  "
-            f"tps {tps}  intl {intl}"
+        model_id = str(row["id"])
+        if model_id not in model_colors:
+            model_colors[model_id] = palette[len(model_colors) % len(palette)]
+        pareto_table.add_row(
+            Text(str(number)),
+            Text(f"{model_id}@{endpoint}", style=model_colors[model_id]),
+            Text(money(row["provider_blended_per_mtok"])),
+            Text(tps),
+            Text(intl),
         )
+    console.print(pareto_table)
     while True:
         try:
             answer = typer.prompt("Pareto numbers to write")
         except typer.Abort:
-            typer.echo("\ncancelled; config not updated")
+            console.print("\ncancelled; config not updated", style="dim")
             return
         if not str(answer).strip():
-            typer.echo("cancelled; config not updated")
+            console.print("cancelled; config not updated", style="dim")
             return
         try:
             indexes = parse_pareto_selection(str(answer), len(offers))
         except ValueError as exc:
-            typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
+            err_console.print(f"error: {exc}", style="red", markup=False)
             continue
         break
     selected = [offers[i] for i in indexes]
@@ -1562,11 +1694,16 @@ def offer_config_update(
         except (OSError, TypeError, ValueError) as exc:
             fail(f"could not update {opencode_path}: {exc}")
         if changed:
-            typer.secho(f"updated {opencode_path}", fg=typer.colors.GREEN)
+            console.print(f"updated {opencode_path}", style="green", markup=False)
         else:
-            typer.echo(f"{opencode_path} already matches; no change made")
+            console.print(
+                f"{opencode_path} already matches; no change made", markup=False
+            )
         for model_id, tags in pins.items():
-            typer.echo(f"  providers.openrouter.models[{model_id!r}].order = {tags}")
+            console.print(
+                f"  providers.openrouter.models[{model_id!r}].order = {tags}",
+                markup=False,
+            )
     if zed_path is not None:
         entries = zed_pins_for(selected)
         try:
@@ -1574,14 +1711,15 @@ def offer_config_update(
         except (OSError, TypeError, ValueError) as exc:
             fail(f"could not update {zed_path}: {exc}")
         if changed:
-            typer.secho(f"updated {zed_path}", fg=typer.colors.GREEN)
+            console.print(f"updated {zed_path}", style="green", markup=False)
         else:
-            typer.echo(f"{zed_path} already matches; no change made")
+            console.print(f"{zed_path} already matches; no change made", markup=False)
         for entry in entries:
-            typer.echo(
+            console.print(
                 f"  language_models.open_router.available_models"
                 f"[{entry['name']!r}].provider.order = "
-                f"{entry['provider']['order']}"
+                f"{entry['provider']['order']}",
+                markup=False,
             )
 
 
@@ -2004,112 +2142,61 @@ def main(
                 )
                 return
 
-            print(
+            # Rich rendering for the human tables; --json above stays plain
+            # print() so its output is never wrapped or highlighted. Width
+            # 240 keeps the wide provider table at natural column widths
+            # (Rich would otherwise squeeze/truncate columns to fit 80
+            # when stdout is piped or redirected to an --out file).
+            rconsole = Console(file=stream, width=240)
+            rconsole.print(
                 f"models matched: {len(rows)}   showing: {len(models_shown)}   "
                 f"(cache_hit={cache_hit_rate:.0%}, output_ratio={output_ratio:.0%}, "
-                f"cache_write_share={cache_write_share:.0%}, retention={retention.value})"
+                f"cache_write_share={cache_write_share:.0%}, retention={retention.value})",
+                style="bold",
+                markup=False,
             )
-
-            header = (
-                f"{'ID':<52} {'INTL':>5} {'CTX':>9} {'BLEND':>11} {'PROMPT':>10} "
-                f"{'COMPL':>10} {'CACHE_R':>9} {'CR?':>3}"
-            )
-            print(header)
-            print("-" * len(header))
-            for row in models_shown:
-                intl = (
-                    ""
-                    if row["intelligence_index"] is None
-                    else format(row["intelligence_index"], ".1f")
-                )
-                print(
-                    f"{row['id'][:52]:<52} {intl:>5} {row['context_length']:>9,} "
-                    f"{money(row['blended_per_mtok']):>11} {money(row['prompt_per_mtok']):>10} "
-                    f"{money(row['completion_per_mtok']):>10} {money(row['cache_read_per_mtok']):>9} "
-                    f"{'' if row['cache_read_priced'] else '~':>3}"
-                )
+            rconsole.print(_model_table(models_shown))
 
             if no_providers:
-                print("\n(per-provider join skipped: --no-providers)")
+                rconsole.print(
+                    "\n(per-provider join skipped: --no-providers)", style="yellow"
+                )
             elif not provider_rows:
                 if retention is not Retention.ALL:
-                    print(
-                        f"\nno provider endpoint data returned for --retention {retention.value}"
+                    rconsole.print(
+                        f"\nno provider endpoint data returned for --retention {retention.value}",
+                        style="yellow",
+                        markup=False,
                     )
                 else:
-                    print("\nno provider endpoint data returned")
+                    rconsole.print(
+                        "\nno provider endpoint data returned", style="yellow"
+                    )
             else:
-                print(
+                rconsole.print(
                     f"\njoined on endpoint - {len(provider_rows)} rows across "
-                    f"{len({r['id'] for r in provider_rows})} models"
+                    f"{len({r['id'] for r in provider_rows})} models",
+                    style="bold",
+                    markup=False,
                 )
-                if tps is TpsMode.P50:
-                    tps_col, tps_width = "TPS_P50", 8
-                elif tps is TpsMode.AVG:
-                    tps_col, tps_width = "TPS_AVG", 8
-                else:
-                    tps_col, tps_width = "TPS 50/75/90/95/99", 17
-                pheader = (
-                    f"{'ENDPOINT':<30} {'MODEL':<46} {'QUANT':<10} {tps_col:>{tps_width}} "
-                    f"{'MODEL_B':>11} {'PROV_B':>11} {'DELTA':>11} {'P_PROMPT':>10} "
-                    f"{'P_COMPL':>10} {'P_CR':>9} {'CR?':>3} {'ZDR':>3}"
-                )
-                print(pheader)
-                print("-" * len(pheader))
-                for r in provider_rows:
-                    quant = str(r["quantization"] or "-")[:10]
-                    intl = (
-                        ""
-                        if r["intelligence_index"] is None
-                        else format(r["intelligence_index"], ".1f")
-                    )
-                    if tps is TpsMode.P50:
-                        p50 = r["throughput_p50"]
-                        tps_val = "-" if p50 is None else f"{p50:.0f}"
-                    elif tps is TpsMode.AVG:
-                        avg = r["throughput_avg"]
-                        tps_val = "-" if avg is None else f"{avg:.0f}"
-                    else:
-                        pcts = r["throughput_percentiles"]
-                        tps_val = (
-                            "/".join(
-                                f"{pcts[p]:.0f}" for p in PERCENTILE_KEYS if p in pcts
-                            )
-                            if pcts
-                            else "-"
-                        )
-                    print(
-                        f"{(r.get('endpoint') or r['provider_name'])[:30]:<30} {(r['id'] + ' ' + intl)[:46]:<46} "
-                        f"{quant:<10} {tps_val:>{tps_width}} "
-                        f"{money(r['model_blended_per_mtok']):>11} "
-                        f"{money(r['provider_blended_per_mtok']):>11} "
-                        f"{money(r['delta_vs_model']):>11} "
-                        f"{money(r['provider_prompt_per_mtok']):>10} "
-                        f"{money(r['provider_completion_per_mtok']):>10} "
-                        f"{money(r['provider_cache_read_per_mtok']):>9} "
-                        f"{'' if r['provider_cache_read_priced'] else '~':>3} "
-                        f"{retention_mark(r.get('zdr')):>3}"
-                    )
+                rconsole.print(_provider_table(provider_rows, tps))
 
-            print(
-                "\nBLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used."
-            )
-            print(
-                "Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion"
-            )
-            print(
-                "DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)"
-            )
-            print(
-                "ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)"
-            )
+            for note in (
+                "\nBLEND = $/Mtok blended. CR? ~ means no input_cache_read price; prompt price used.",
+                "Blended = hit*cache_read + (1-hit)*[write*cache_write + (1-write)*prompt] + out*completion",
+                "DELTA = provider_blended - model_blended (negative = provider is cheaper than the model row)",
+                "ZDR = zero data retention: yes/no/? (unknown when the ZDR list is unreachable)",
+            ):
+                rconsole.print(note, style="dim", markup=False)
             if (
                 any(not r["throughput_percentiles"] for r in provider_rows)
                 and not api_key
             ):
-                print(
+                rconsole.print(
                     "TPS = throughput tokens/sec percentiles; all '-' because no --api-key/"
-                    "$OPENROUTER_API_KEY was set (endpoint stats require auth)."
+                    "$OPENROUTER_API_KEY was set (endpoint stats require auth).",
+                    style="yellow",
+                    markup=False,
                 )
 
     except OSError as exc:
