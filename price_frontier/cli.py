@@ -43,9 +43,29 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from .jsonc import (
+    _append_array_item,
+    _array_items,
+    _child_object_start,
+    _find_entry,
+    _set_entry,
+    _skip_ws_comments,
+    _strip_jsonc,
+    _validate_opencode_config,
+)
+from .pareto import pareto_offer_rows, pareto_points, plot_points
+from .pricing import (
+    PERCENTILE_KEYS,
+    blended_per_mtok,
+    cap_blended,
+    intelligence_index,
+    primary_throughput,
+    throughput_percentiles,
+    to_float,
+)
+
 API_BASE = "https://openrouter.ai/api/v1"
 MODELS_URL = f"{API_BASE}/models"
-TOKENS = 1_000_000
 USER_AGENT = "price-frontier/0.1.0"
 
 # Default Rich consoles resolve sys.stdout/stderr at print time, so the
@@ -286,193 +306,6 @@ def fetch_zdr_keys(
     return keys
 
 
-def to_float(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def intelligence_index(model: dict[str, Any]) -> float | None:
-    """Find an intelligence score anywhere in the model payload.
-
-    The key sits at a different depth depending on the OpenRouter response, so
-    walk the whole structure. Lists must be descended into explicitly: the AA
-    scores arrive nested under things like {"architectures": [...]}.
-    """
-    stack: list[Any] = [model]
-    seen: set[int] = set()
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            if id(node) in seen:
-                continue
-            seen.add(id(node))
-            for key, value in node.items():
-                lowered = key.lower().replace("-", "_")
-                if "intelligence" in lowered and "index" in lowered:
-                    score = to_float(value)
-                    if score is not None:
-                        return score
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            if id(node) in seen:
-                continue
-            seen.add(id(node))
-            stack.extend(node)
-    return None
-
-
-def blended_per_mtok(
-    pricing: dict[str, Any] | None,
-    cache_hit_rate: float,
-    output_ratio: float,
-    cache_write_share: float,
-) -> tuple[float | None, dict[str, Any]]:
-    pricing = pricing or {}
-    prompt = to_float(pricing.get("prompt"))
-    completion = to_float(pricing.get("completion"))
-    if prompt is None or completion is None:
-        return None, {
-            "prompt": None,
-            "completion": None,
-            "cache_read": None,
-            "cache_write": None,
-            "cache_read_priced": False,
-        }
-
-    cache_read = to_float(pricing.get("input_cache_read"))
-    cache_read_priced = cache_read is not None
-    if cache_read is None:
-        cache_read = prompt
-
-    cache_write = to_float(pricing.get("input_cache_write"))
-    if cache_write is None:
-        cache_write = cache_read
-
-    uncached_share = 1.0 - cache_hit_rate
-    write_share = min(max(cache_write_share, 0.0), uncached_share)
-    write_tokens = uncached_share * write_share
-    fresh_tokens = uncached_share - write_tokens
-
-    blended = (
-        cache_hit_rate * cache_read
-        + write_tokens * cache_write
-        + fresh_tokens * prompt
-        + output_ratio * completion
-    )
-
-    return blended * TOKENS, {
-        "prompt": prompt * TOKENS,
-        "completion": completion * TOKENS,
-        "cache_read": cache_read * TOKENS,
-        "cache_write": cache_write * TOKENS,
-        "cache_read_priced": cache_read_priced,
-    }
-
-
-PERCENTILE_KEYS = (50, 75, 90, 95, 99)
-
-
-def primary_throughput(pcts: dict[int, float]) -> float | None:
-    """The single throughput number used for charts and ranking.
-
-    p50 is the typical request rather than a mean dragged around by a long
-    tail, which is what makes one endpoint look faster than another. Endpoint
-    payloads always carry p50 alongside the other percentiles; if a response
-    ever omits it, fall back to the mean of what was reported instead of
-    dropping the row.
-    """
-    if 50 in pcts:
-        return pcts[50]
-    return sum(pcts.values()) / len(pcts) if pcts else None
-
-
-def cap_blended(
-    rows: list[dict[str, Any]], max_blended: float | None
-) -> list[dict[str, Any]]:
-    """Drop endpoint rows above the blended cap.
-
-    --max-blended filters models before the endpoint fan-out, but one model can
-    be served far above its model-level price (a mispriced or premium endpoint),
-    so the cap has to be re-applied to the endpoint rows too.
-    """
-    if max_blended is None:
-        return rows
-    return [r for r in rows if r["provider_blended_per_mtok"] <= max_blended]
-
-
-def throughput_percentiles(endpoint: dict[str, Any]) -> dict[int, float]:
-    """Extract {percentile: tokens/sec} from an endpoint's throughput field.
-
-    The field is either null or an object/list keyed by p50..p99; tolerate both
-    shapes so a populated value is never dropped by a format difference.
-    """
-    raw = None
-    for key in (
-        "throughput_last_30m",
-        "throughput_last_1h",
-        "throughput_last_6h",
-        "throughput_last_24h",
-    ):
-        if endpoint.get(key):
-            raw = endpoint[key]
-            break
-    if raw is None:
-        return {}
-
-    out: dict[int, float] = {}
-    if isinstance(raw, dict):
-        for pct in PERCENTILE_KEYS:
-            # Same value may be spelled "p50", "50", or "50%" depending on window.
-            for key in (f"p{pct}", str(pct), f"{pct}%"):
-                value = to_float(raw.get(key))
-                if value is not None:
-                    out[pct] = value
-                    break
-    elif isinstance(raw, list):
-        for item in raw:
-            if not isinstance(item, dict):
-                continue
-            pct = parse_percentile(
-                item.get("percentile", item.get("p", item.get("quantile")))
-            )
-            value = first_float(
-                item, "value", "tokens_per_second", "tokens_per_sec", "throughput"
-            )
-            if pct is not None and value is not None:
-                out[pct] = value
-    return out
-
-
-def parse_percentile(label: Any) -> int | None:
-    """Normalize a percentile label to its integer.
-
-    The dict branch keys off "p50", so the list branch accepts the same spelling
-    rather than only a bare number.
-    """
-    if label is None:
-        return None
-    text = str(label).strip().lower().removeprefix("p").removesuffix("%")
-    value = to_float(text)
-    return int(value) if value is not None else None
-
-
-def first_float(node: dict[str, Any], *keys: str) -> float | None:
-    """First key that parses as a number.
-
-    Uses explicit None checks rather than `or` chaining so a legitimate 0.0
-    reading is not skipped in favour of a later key.
-    """
-    for key in keys:
-        value = to_float(node.get(key))
-        if value is not None:
-            return value
-    return None
-
-
 def money(value: float | None) -> str:
     return "-" if value is None else f"${value:,.3f}"
 
@@ -491,58 +324,6 @@ def retention_mark(zdr: bool | None) -> str:
     if zdr is False:
         return "no"
     return "?"
-
-
-def pareto_points(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Non-dominated rows: no other point is faster, cheaper, and smarter.
-
-    Dominance is three-objective — throughput_p50, provider blended $/Mtok,
-    and intelligence index — so a fast-and-cheap but low-intelligence endpoint
-    does not knock a slower, pricier, smarter one off the frontier. Ties are
-    kept (neither strictly better), so a duplicated endpoint is not silently
-    collapsed. Rows without throughput, price, or intelligence are excluded
-    upstream by plot_points().
-    """
-    points = plot_points(rows)
-    frontier: list[dict[str, Any]] = []
-    for candidate in points:
-        dominated = False
-        for other in points:
-            if other is candidate:
-                continue
-            faster = other["throughput_p50"] >= candidate["throughput_p50"]
-            cheaper = (
-                other["provider_blended_per_mtok"]
-                <= candidate["provider_blended_per_mtok"]
-            )
-            smarter = other["intelligence_index"] >= candidate["intelligence_index"]
-            strictly_better = (
-                other["throughput_p50"] > candidate["throughput_p50"]
-                or other["provider_blended_per_mtok"]
-                < candidate["provider_blended_per_mtok"]
-                or other["intelligence_index"] > candidate["intelligence_index"]
-            )
-            if faster and cheaper and smarter and strictly_better:
-                dominated = True
-                break
-        if not dominated:
-            frontier.append(candidate)
-    return frontier
-
-
-def plot_points(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rows that can actually be placed: needs both throughput and price.
-
-    Rows without an intelligence index are dropped rather than painted grey,
-    since the color channel is the whole point of the chart.
-    """
-    return [
-        r
-        for r in rows
-        if r["throughput_p50"] is not None
-        and r["intelligence_index"] is not None
-        and r["provider_blended_per_mtok"] is not None
-    ]
 
 
 def hover_text(row: dict[str, Any]) -> str:
@@ -994,21 +775,6 @@ def _provider_table(rows: list[dict[str, Any]], tps: TpsMode) -> Table:
 OPENCODE_SCHEMA = "https://opencode.ai/config.json"
 
 
-def pareto_offer_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Pareto rows marked by main(), cheapest blended first, for writing.
-
-    main() already flagged each row with "pareto"; the offer list sorts
-    globally by provider blended $/Mtok (throughput breaks ties) rather
-    than in whatever order the current --provider-sort left the table in.
-    Same-model rows are told apart by color in the offer table, not by
-    grouping.
-    """
-    return sorted(
-        (r for r in rows if r.get("pareto")),
-        key=lambda r: (r["provider_blended_per_mtok"], r["throughput_p50"]),
-    )
-
-
 def parse_pareto_selection(text: str, count: int) -> list[int]:
     """Parse "1, 3 4" into zero-based indexes, input order kept, dupes dropped.
 
@@ -1145,240 +911,6 @@ def resolve_zed_config(
     if xdg_config_home:
         return Path(xdg_config_home).expanduser() / "zed" / "settings.json"
     return home / ".config" / "zed" / "settings.json"
-
-
-@dataclass
-class _JsoncEntry:
-    key: str
-    value_start: int
-    value_end: int
-
-
-def _skip_ws_comments(text: str, i: int) -> int:
-    while i < len(text):
-        if text[i] in " \t\r\n":
-            i += 1
-        elif text.startswith("//", i):
-            end = text.find("\n", i)
-            i = len(text) if end == -1 else end
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            if end == -1:
-                raise ValueError("unterminated block comment in config")
-            i = end + 2
-        else:
-            break
-    return i
-
-
-def _scan_string(text: str, i: int) -> int:
-    """Index just past the closing quote of the string starting at i."""
-    if i >= len(text) or text[i] != '"':
-        raise ValueError("expected a string in config")
-    i += 1
-    while i < len(text):
-        if text[i] == "\\":
-            i += 2
-        elif text[i] == '"':
-            return i + 1
-        else:
-            i += 1
-    raise ValueError("unterminated string in config")
-
-
-def _scan_compound_end(text: str, i: int) -> int:
-    """Index just past the bracket matching the one at i."""
-    stack: list[str] = []
-    while i < len(text):
-        char = text[i]
-        if char == '"':
-            i = _scan_string(text, i)
-        elif text.startswith("//", i) or text.startswith("/*", i):
-            i = _skip_ws_comments(text, i)
-        elif char in "{[":
-            stack.append("}" if char == "{" else "]")
-            i += 1
-        elif char in "}]":
-            if not stack or stack.pop() != char:
-                raise ValueError("unbalanced brackets in config")
-            i += 1
-            if not stack:
-                return i
-        else:
-            i += 1
-    raise ValueError("unterminated object or array in config")
-
-
-def _scan_value_end(text: str, i: int) -> int:
-    if text[i] == '"':
-        return _scan_string(text, i)
-    if text[i] in "{[":
-        return _scan_compound_end(text, i)
-    end = i
-    while end < len(text) and text[end] not in ",}]":
-        end += 1
-    while end > i and text[end - 1] in " \t\r\n":
-        end -= 1
-    return end
-
-
-def _object_entries(text: str, obj_start: int) -> tuple[list[_JsoncEntry], int]:
-    """Entries of the object at obj_start, plus its closing-brace index.
-
-    Only the spans are recorded; nothing is reformatted, which is what lets
-    the update below preserve comments and hand formatting elsewhere.
-    """
-    if obj_start >= len(text) or text[obj_start] != "{":
-        raise ValueError("expected an object in config")
-    entries: list[_JsoncEntry] = []
-    i = obj_start + 1
-    while True:
-        i = _skip_ws_comments(text, i)
-        if i >= len(text):
-            raise ValueError("unterminated object in config")
-        if text[i] == "}":
-            return entries, i
-        key_end = _scan_string(text, i)
-        key = json.loads(text[i:key_end])
-        i = _skip_ws_comments(text, key_end)
-        if i >= len(text) or text[i] != ":":
-            raise ValueError(f"expected ':' after {key!r} in config")
-        i = _skip_ws_comments(text, i + 1)
-        if i >= len(text):
-            raise ValueError("unterminated object in config")
-        value_end = _scan_value_end(text, i)
-        entries.append(_JsoncEntry(key, i, value_end))
-        i = _skip_ws_comments(text, value_end)
-        if i < len(text) and text[i] == ",":
-            i += 1
-        elif i < len(text) and text[i] == "}":
-            return entries, i
-        else:
-            raise ValueError("expected ',' or '}' in config object")
-
-
-def _strip_jsonc(text: str) -> str:
-    """JSONC -> JSON text: drop comments and trailing commas, string-aware.
-
-    Used only to validate (and to read back a span being replaced); the file
-    on disk is edited surgically so comments elsewhere survive untouched.
-    """
-    out: list[str] = []
-    i = 0
-    while i < len(text):
-        if text[i] == '"':
-            end = _scan_string(text, i)
-            out.append(text[i:end])
-            i = end
-        elif text.startswith("//", i):
-            end = text.find("\n", i)
-            out.append(" ")
-            i = len(text) if end == -1 else end
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            if end == -1:
-                raise ValueError("unterminated block comment in config")
-            out.append(" ")
-            i = end + 2
-        else:
-            out.append(text[i])
-            i += 1
-    stripped = "".join(out)
-    out = []
-    i = 0
-    while i < len(stripped):
-        if stripped[i] == '"':
-            end = _scan_string(stripped, i)
-            out.append(stripped[i:end])
-            i = end
-        elif stripped[i] == ",":
-            ahead = _skip_ws_comments(stripped, i + 1)
-            if ahead < len(stripped) and stripped[ahead] in "}]":
-                i += 1  # trailing comma: drop it
-            else:
-                out.append(",")
-                i += 1
-        else:
-            out.append(stripped[i])
-            i += 1
-    return "".join(out)
-
-
-def _validate_opencode_config(text: str) -> None:
-    try:
-        parsed = json.loads(_strip_jsonc(text))
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"config is not valid JSONC: {exc}") from exc
-    if not isinstance(parsed, dict):
-        raise TypeError("config top level must be a JSON object")
-
-
-def _find_entry(text: str, obj_start: int, key: str) -> _JsoncEntry | None:
-    entries, _ = _object_entries(text, obj_start)
-    return next((e for e in entries if e.key == key), None)
-
-
-def _child_object_start(text: str, entry: _JsoncEntry, what: str) -> int:
-    if text[entry.value_start] != "{":
-        raise ValueError(f"config {what} must be an object")
-    return entry.value_start
-
-
-def _set_entry(text: str, obj_start: int, key: str, desired: Any) -> str:
-    """Set one key in the object at obj_start, touching nothing else.
-
-    A key already holding the desired value is left byte-for-byte alone:
-    that is what makes a repeat update a no-op (idempotent) instead of
-    churning the file's formatting on every run.
-    """
-    entry = _find_entry(text, obj_start, key)
-    dumped = json.dumps(desired, ensure_ascii=False)
-    if entry is None:
-        entries, close = _object_entries(text, obj_start)
-        snippet = f"{json.dumps(key, ensure_ascii=False)}: {dumped}"
-        if entries:
-            pos = entries[-1].value_end
-            return text[:pos] + ", " + snippet + text[pos:]
-        return text[: obj_start + 1] + snippet + text[close:]
-    try:
-        current = json.loads(_strip_jsonc(text[entry.value_start : entry.value_end]))
-    except ValueError:
-        current = None
-    if current == desired:
-        return text
-    return text[: entry.value_start] + dumped + text[entry.value_end :]
-
-
-def _array_items(text: str, arr_start: int) -> list[tuple[int, int]]:
-    """(start, end) spans of the items in the array at arr_start."""
-    if arr_start >= len(text) or text[arr_start] != "[":
-        raise ValueError("expected an array in config")
-    items: list[tuple[int, int]] = []
-    i = arr_start + 1
-    while True:
-        i = _skip_ws_comments(text, i)
-        if i >= len(text):
-            raise ValueError("unterminated array in config")
-        if text[i] == "]":
-            return items
-        value_end = _scan_value_end(text, i)
-        items.append((i, value_end))
-        i = _skip_ws_comments(text, value_end)
-        if i < len(text) and text[i] == ",":
-            i += 1
-        elif i < len(text) and text[i] == "]":
-            return items
-        else:
-            raise ValueError("expected ',' or ']' in config array")
-
-
-def _append_array_item(text: str, arr_start: int, value: Any) -> str:
-    items = _array_items(text, arr_start)
-    dumped = json.dumps(value, ensure_ascii=False)
-    if items:
-        pos = items[-1][1]
-        return text[:pos] + ", " + dumped + text[pos:]
-    return text[: arr_start + 1] + dumped + text[arr_start + 1 :]
 
 
 def _pin_entry(tags: list[str]) -> dict[str, Any]:
