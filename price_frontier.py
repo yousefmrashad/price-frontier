@@ -1536,8 +1536,7 @@ def main(
         typer.Option(
             "--api-key",
             envvar="OPENROUTER_API_KEY",
-            help="OpenRouter API key; required for "
-            "throughput percentiles (default $OPENROUTER_API_KEY)",
+            help="OpenRouter API key; required for throughput",
         ),
     ] = None,
     api_base: Annotated[
@@ -1555,18 +1554,14 @@ def main(
         typer.Option(
             "--plot",
             metavar="PATH",
-            help="write an interactive blended $/Mtok vs throughput scatter to "
-            "PATH (defaults to .html); searchable, with the Pareto frontier "
-            "drawn over the points. Throughput needs an API key",
+            help="write an interactive blended-cost scatter to PATH (.html default)",
         ),
     ] = None,
     update_config: Annotated[
         bool,
         typer.Option(
             "--update-opencode-config",
-            help="after the tables, re-offer every Pareto row numbered and pin "
-            "the entered ones under providers.openrouter.models in the global "
-            "opencode.jsonc (idempotent; a .bak is kept). Interactive only",
+            help="re-offer Pareto rows numbered; pin entered ones in opencode.jsonc",
         ),
     ] = False,
     opencode_config: Annotated[
@@ -1574,8 +1569,7 @@ def main(
         typer.Option(
             "--opencode-config",
             metavar="PATH",
-            help="opencode.jsonc to update with --update-opencode-config "
-            "(default: the global config under $XDG_CONFIG_HOME or ~/.config)",
+            help="opencode.jsonc for --update-opencode-config (default global)",
         ),
     ] = None,
 ) -> None:
@@ -1844,9 +1838,7 @@ def main(
         )
 
 
-app = typer.Typer(
-    add_completion=False, help="OpenRouter blended $/Mtok price with provider join."
-)
+app = typer.Typer(help="OpenRouter blended $/Mtok price with provider join.")
 app.command()(main)
 
 if __name__ == "__main__":

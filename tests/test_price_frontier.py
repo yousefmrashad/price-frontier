@@ -12,6 +12,7 @@ from price_frontier import (
     SessionFactory,
     Settings,
     _strip_jsonc,
+    app,
     apply_opencode_update,
     base_model_id,
     blended_per_mtok,
@@ -1013,3 +1014,23 @@ class TestResolveOpencodeConfig:
     def test_home_fallback_without_xdg(self, tmp_path: Path):
         got = resolve_opencode_config(None, None, tmp_path / "home")
         assert got == tmp_path / "home" / ".config" / "opencode" / "opencode.jsonc"
+
+
+class TestHelpTextLength:
+    def test_all_help_fits_one_completion_line(self):
+        # Typer's PowerShell completion emits one "flag:::help" line per
+        # option, but Rich wraps the help at ~80 columns inside that
+        # response. Longer help spills onto continuation lines, which the
+        # installed PowerShell scriptblock then offers as separate bogus
+        # completions (the "--update-opencode-config:::after the tables..."
+        # paste seen in the shell). Keep every help string on one line;
+        # details belong in the README.
+        from typer.main import get_command
+
+        command = get_command(app)
+        long_help = {
+            param.opts[0]: param.help
+            for param in command.params
+            if len(param.help or "") > 80
+        }
+        assert long_help == {}
