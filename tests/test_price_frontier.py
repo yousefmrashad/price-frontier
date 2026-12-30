@@ -684,7 +684,7 @@ class TestBuildProviderRowsZdr:
         endpoint: dict[str, Any],
         zdr_keys: set[tuple[str, str, str]] | None,
     ) -> Settings:
-        import price_frontier as pf
+        import price_frontier.cli as pf
 
         def fake_fetch(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
             return [endpoint]
@@ -1062,7 +1062,7 @@ class TestOutArgument:
     def _invoke(self, monkeypatch: pytest.MonkeyPatch, args: list[str]) -> Any:
         from typer.testing import CliRunner
 
-        import price_frontier as pf
+        import price_frontier.cli as pf
 
         pricing = {"prompt": "0.000001", "completion": "0.000002"}
         monkeypatch.setattr(

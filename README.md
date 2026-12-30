@@ -47,7 +47,7 @@ uv sync
 Or run it directly:
 
 ```bash
-uv run price_frontier.py --help
+uv run python -m price_frontier --help
 ```
 
 Requires Python 3.13+.
