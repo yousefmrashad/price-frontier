@@ -22,7 +22,9 @@ interactive --plot of cost against throughput.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -870,6 +872,471 @@ def write_plot(
     )
 
 
+OPENCODE_SCHEMA = "https://opencode.ai/config.json"
+
+
+def pareto_offer_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pareto rows marked by main(), slowest first, as offered for writing.
+
+    main() already flagged each row with "pareto"; the offer list sorts by
+    throughput p50 so the numbers run left-to-right along the frontier the
+    way --plot draws it, cheapest-per-speed first rather than in whatever
+    order the current --provider-sort left the table in.
+    """
+    offers = [r for r in rows if r.get("pareto")]
+    return sorted(
+        offers,
+        key=lambda r: (r["throughput_p50"], r["provider_blended_per_mtok"]),
+    )
+
+
+def parse_pareto_selection(text: str, count: int) -> list[int]:
+    """Parse "1, 3 4" into zero-based indexes, input order kept, dupes dropped.
+
+    Empty input is an empty selection (the caller treats it as cancel).
+    Anything that is not a number in 1..count raises ValueError: re-prompting
+    on a typo beats silently writing the wrong endpoint into the config.
+    """
+    indexes: list[int] = []
+    for token in re.split(r"[\s,]+", text.strip()):
+        if not token:
+            continue
+        try:
+            number = int(token)
+        except ValueError:
+            raise ValueError(f"{token!r} is not a number") from None
+        if not 1 <= number <= count:
+            raise ValueError(f"{number} is out of range (1-{count})")
+        if number - 1 not in indexes:
+            indexes.append(number - 1)
+    return indexes
+
+
+def _row_tag(row: dict[str, Any]) -> str:
+    return str(
+        row.get("provider_tag")
+        or row.get("endpoint")
+        or row.get("provider_slug")
+        or row.get("provider_name")
+        or "unknown"
+    )
+
+
+def provider_pins_for(
+    selected: list[dict[str, Any]],
+) -> dict[str, list[str]]:
+    """{model_id: [endpoint tags]} for the chosen rows, in entry order.
+
+    Two rows for the same model at different endpoints are one pin whose
+    order lists both tags, in the order entered, because a model entry can
+    only carry one provider order. The top-level "model" key is never part
+    of the update: the entered numbers only write these pins.
+    """
+    pins: dict[str, list[str]] = {}
+    for row in selected:
+        tag = _row_tag(row)
+        tags = pins.setdefault(str(row["id"]), [])
+        if tag not in tags:
+            tags.append(tag)
+    return pins
+
+
+def resolve_opencode_config(
+    explicit: str | None, xdg_config_home: str | None, home: Path
+) -> Path:
+    """The opencode.jsonc to update: --opencode-config, else the global config.
+
+    Global means $XDG_CONFIG_HOME/opencode when XDG is set, else
+    ~/.config/opencode. An existing opencode.json wins over inventing a
+    sibling opencode.jsonc, so a JSON (not C) install is edited in place.
+    """
+    if explicit:
+        return Path(explicit).expanduser()
+    if xdg_config_home:
+        base = Path(xdg_config_home).expanduser() / "opencode"
+    else:
+        base = home / ".config" / "opencode"
+    jsonc = base / "opencode.jsonc"
+    if jsonc.exists():
+        return jsonc
+    plain = base / "opencode.json"
+    return plain if plain.exists() else jsonc
+
+
+@dataclass
+class _JsoncEntry:
+    key: str
+    value_start: int
+    value_end: int
+
+
+def _skip_ws_comments(text: str, i: int) -> int:
+    while i < len(text):
+        if text[i] in " \t\r\n":
+            i += 1
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            i = len(text) if end == -1 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end == -1:
+                raise ValueError("unterminated block comment in config")
+            i = end + 2
+        else:
+            break
+    return i
+
+
+def _scan_string(text: str, i: int) -> int:
+    """Index just past the closing quote of the string starting at i."""
+    if i >= len(text) or text[i] != '"':
+        raise ValueError("expected a string in config")
+    i += 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == '"':
+            return i + 1
+        else:
+            i += 1
+    raise ValueError("unterminated string in config")
+
+
+def _scan_compound_end(text: str, i: int) -> int:
+    """Index just past the bracket matching the one at i."""
+    stack: list[str] = []
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            i = _scan_string(text, i)
+        elif text.startswith("//", i) or text.startswith("/*", i):
+            i = _skip_ws_comments(text, i)
+        elif char in "{[":
+            stack.append("}" if char == "{" else "]")
+            i += 1
+        elif char in "}]":
+            if not stack or stack.pop() != char:
+                raise ValueError("unbalanced brackets in config")
+            i += 1
+            if not stack:
+                return i
+        else:
+            i += 1
+    raise ValueError("unterminated object or array in config")
+
+
+def _scan_value_end(text: str, i: int) -> int:
+    if text[i] == '"':
+        return _scan_string(text, i)
+    if text[i] in "{[":
+        return _scan_compound_end(text, i)
+    end = i
+    while end < len(text) and text[end] not in ",}]":
+        end += 1
+    while end > i and text[end - 1] in " \t\r\n":
+        end -= 1
+    return end
+
+
+def _object_entries(text: str, obj_start: int) -> tuple[list[_JsoncEntry], int]:
+    """Entries of the object at obj_start, plus its closing-brace index.
+
+    Only the spans are recorded; nothing is reformatted, which is what lets
+    the update below preserve comments and hand formatting elsewhere.
+    """
+    if obj_start >= len(text) or text[obj_start] != "{":
+        raise ValueError("expected an object in config")
+    entries: list[_JsoncEntry] = []
+    i = obj_start + 1
+    while True:
+        i = _skip_ws_comments(text, i)
+        if i >= len(text):
+            raise ValueError("unterminated object in config")
+        if text[i] == "}":
+            return entries, i
+        key_end = _scan_string(text, i)
+        key = json.loads(text[i:key_end])
+        i = _skip_ws_comments(text, key_end)
+        if i >= len(text) or text[i] != ":":
+            raise ValueError(f"expected ':' after {key!r} in config")
+        i = _skip_ws_comments(text, i + 1)
+        if i >= len(text):
+            raise ValueError("unterminated object in config")
+        value_end = _scan_value_end(text, i)
+        entries.append(_JsoncEntry(key, i, value_end))
+        i = _skip_ws_comments(text, value_end)
+        if i < len(text) and text[i] == ",":
+            i += 1
+        elif i < len(text) and text[i] == "}":
+            return entries, i
+        else:
+            raise ValueError("expected ',' or '}' in config object")
+
+
+def _strip_jsonc(text: str) -> str:
+    """JSONC -> JSON text: drop comments and trailing commas, string-aware.
+
+    Used only to validate (and to read back a span being replaced); the file
+    on disk is edited surgically so comments elsewhere survive untouched.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        if text[i] == '"':
+            end = _scan_string(text, i)
+            out.append(text[i:end])
+            i = end
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            out.append(" ")
+            i = len(text) if end == -1 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end == -1:
+                raise ValueError("unterminated block comment in config")
+            out.append(" ")
+            i = end + 2
+        else:
+            out.append(text[i])
+            i += 1
+    stripped = "".join(out)
+    out = []
+    i = 0
+    while i < len(stripped):
+        if stripped[i] == '"':
+            end = _scan_string(stripped, i)
+            out.append(stripped[i:end])
+            i = end
+        elif stripped[i] == ",":
+            ahead = _skip_ws_comments(stripped, i + 1)
+            if ahead < len(stripped) and stripped[ahead] in "}]":
+                i += 1  # trailing comma: drop it
+            else:
+                out.append(",")
+                i += 1
+        else:
+            out.append(stripped[i])
+            i += 1
+    return "".join(out)
+
+
+def _validate_opencode_config(text: str) -> None:
+    try:
+        parsed = json.loads(_strip_jsonc(text))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"config is not valid JSONC: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise TypeError("config top level must be a JSON object")
+
+
+def _find_entry(text: str, obj_start: int, key: str) -> _JsoncEntry | None:
+    entries, _ = _object_entries(text, obj_start)
+    return next((e for e in entries if e.key == key), None)
+
+
+def _child_object_start(text: str, entry: _JsoncEntry, what: str) -> int:
+    if text[entry.value_start] != "{":
+        raise ValueError(f"config {what} must be an object")
+    return entry.value_start
+
+
+def _set_entry(text: str, obj_start: int, key: str, desired: Any) -> str:
+    """Set one key in the object at obj_start, touching nothing else.
+
+    A key already holding the desired value is left byte-for-byte alone:
+    that is what makes a repeat update a no-op (idempotent) instead of
+    churning the file's formatting on every run.
+    """
+    entry = _find_entry(text, obj_start, key)
+    dumped = json.dumps(desired, ensure_ascii=False)
+    if entry is None:
+        entries, close = _object_entries(text, obj_start)
+        snippet = f"{json.dumps(key, ensure_ascii=False)}: {dumped}"
+        if entries:
+            pos = entries[-1].value_end
+            return text[:pos] + ", " + snippet + text[pos:]
+        return text[: obj_start + 1] + snippet + text[close:]
+    try:
+        current = json.loads(_strip_jsonc(text[entry.value_start : entry.value_end]))
+    except ValueError:
+        current = None
+    if current == desired:
+        return text
+    return text[: entry.value_start] + dumped + text[entry.value_end :]
+
+
+def _pin_entry(tags: list[str]) -> dict[str, Any]:
+    return {"body": {"provider": {"order": list(tags), "allow_fallbacks": False}}}
+
+
+def _set_provider_pin(text: str, model_id: str, tags: list[str]) -> str:
+    """Pin providers.openrouter.models[model_id] to the given endpoint tags.
+
+    Creates whichever of providers/openrouter/models/model the config is
+    missing and preserves any other keys already on those objects. The
+    legacy top-level "provider" shape is refused rather than guessed at:
+    writing a second, parallel providers block next to it could silently
+    change which one OpenCode honours.
+    """
+    root_start = _skip_ws_comments(text, 0)
+    providers = _find_entry(text, root_start, "providers")
+    if providers is None:
+        if _find_entry(text, root_start, "provider") is not None:
+            raise ValueError(
+                'config uses the legacy top-level "provider" shape; migrate it '
+                'to "providers" (OpenCode V2) before updating it here'
+            )
+        return _set_entry(
+            text,
+            root_start,
+            "providers",
+            {"openrouter": {"models": {model_id: _pin_entry(tags)}}},
+        )
+    providers_start = _child_object_start(text, providers, '"providers"')
+    openrouter = _find_entry(text, providers_start, "openrouter")
+    if openrouter is None:
+        return _set_entry(
+            text,
+            providers_start,
+            "openrouter",
+            {"models": {model_id: _pin_entry(tags)}},
+        )
+    openrouter_start = _child_object_start(text, openrouter, '"providers.openrouter"')
+    models = _find_entry(text, openrouter_start, "models")
+    if models is None:
+        return _set_entry(
+            text, openrouter_start, "models", {model_id: _pin_entry(tags)}
+        )
+    models_start = _child_object_start(text, models, '"providers.openrouter.models"')
+    model_entry = _find_entry(text, models_start, model_id)
+    if model_entry is None:
+        return _set_entry(text, models_start, model_id, _pin_entry(tags))
+    model_start = _child_object_start(text, model_entry, f'models["{model_id}"]')
+    body = _find_entry(text, model_start, "body")
+    if body is None:
+        return _set_entry(text, model_start, "body", _pin_entry(tags)["body"])
+    body_start = _child_object_start(text, body, f'models["{model_id}"].body')
+    provider = _find_entry(text, body_start, "provider")
+    if provider is None:
+        return _set_entry(
+            text, body_start, "provider", _pin_entry(tags)["body"]["provider"]
+        )
+    provider_start = _child_object_start(
+        text, provider, f'models["{model_id}"].body.provider'
+    )
+    text = _set_entry(text, provider_start, "order", list(tags))
+    return _set_entry(text, provider_start, "allow_fallbacks", False)
+
+
+def apply_opencode_update(text: str | None, pins: dict[str, list[str]]) -> str:
+    """New config text with each model pinned, or `text` unchanged when it
+    already matches. None/blank starts a fresh config.
+
+    Only providers.openrouter.models pins are written; the top-level
+    "model" key is left exactly as found. Edits are surgical (see
+    _set_entry), so comments and unrelated keys survive; the result is
+    validated as JSONC before it is returned, so a malformed edit can
+    never reach disk.
+    """
+    if text is None or not text.strip():
+        fresh: dict[str, Any] = {
+            "$schema": OPENCODE_SCHEMA,
+            "providers": {
+                "openrouter": {
+                    "models": {mid: _pin_entry(tags) for mid, tags in pins.items()}
+                }
+            },
+        }
+        return json.dumps(fresh, indent=2, ensure_ascii=False) + "\n"
+    _validate_opencode_config(text)
+    for model_id, tags in pins.items():
+        text = _set_provider_pin(text, model_id, tags)
+    _validate_opencode_config(text)
+    return text
+
+
+def update_opencode_config(path: Path, pins: dict[str, list[str]]) -> bool:
+    """Write the update to path; return False when nothing changed.
+
+    A changed existing file is first copied to "<name>.bak". An unchanged
+    one is not rewritten at all (and its .bak is not touched), so applying
+    the same selection twice leaves the second run with nothing to do.
+    """
+    original = path.read_bytes() if path.exists() else None
+    text = original.decode("utf-8") if original is not None else None
+    new_text = apply_opencode_update(text, pins)
+    if original is not None and new_text == text:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if original is not None:
+        path.with_name(path.name + ".bak").write_bytes(original)
+    path.write_text(new_text, encoding="utf-8")
+    return True
+
+
+def offer_opencode_update(rows: list[dict[str, Any]], config_path: Path) -> None:
+    """Re-offer every Pareto row numbered; write the ones entered.
+
+    The entered numbers are the consent: there is no second confirmation,
+    and choosing none (empty answer, or Ctrl-C/EOF at the prompt) writes
+    nothing. Only providers.openrouter.models pins are written; the
+    top-level "model" key is never touched.
+    """
+    offers = pareto_offer_rows(rows)
+    if not offers:
+        typer.secho(
+            "no Pareto frontier rows to offer (they need throughput and an "
+            "intelligence index); config not updated",
+            fg=typer.colors.YELLOW,
+        )
+        return
+    typer.echo(f"\nPareto frontier - enter numbers to pin in {config_path}")
+    typer.echo(
+        "comma-separated; each number pins that model@endpoint under "
+        "providers.openrouter.models; empty answer cancels"
+    )
+    for number, row in enumerate(offers, 1):
+        endpoint = row.get("endpoint") or row["provider_name"]
+        intl = (
+            ""
+            if row["intelligence_index"] is None
+            else f"{row['intelligence_index']:.1f}"
+        )
+        tps = "-" if row["throughput_p50"] is None else f"{row['throughput_p50']:.0f}"
+        typer.echo(
+            f"  {number}. {row['id']}@{endpoint}  "
+            f"blended {money(row['provider_blended_per_mtok'])}/Mtok  "
+            f"tps {tps}  intl {intl}"
+        )
+    while True:
+        try:
+            answer = typer.prompt("Pareto numbers to write")
+        except typer.Abort:
+            typer.echo("\ncancelled; config not updated")
+            return
+        if not str(answer).strip():
+            typer.echo("cancelled; config not updated")
+            return
+        try:
+            indexes = parse_pareto_selection(str(answer), len(offers))
+        except ValueError as exc:
+            typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
+            continue
+        break
+    selected = [offers[i] for i in indexes]
+    pins = provider_pins_for(selected)
+    try:
+        changed = update_opencode_config(config_path, pins)
+    except (OSError, TypeError, ValueError) as exc:
+        fail(f"could not update {config_path}: {exc}")
+    if changed:
+        typer.secho(f"updated {config_path}", fg=typer.colors.GREEN)
+    else:
+        typer.echo(f"{config_path} already matches; no change made")
+    for model_id, tags in pins.items():
+        typer.echo(f"  providers.openrouter.models[{model_id!r}].order = {tags}")
+
+
 @dataclass
 class Settings:
     api_base: str
@@ -1093,6 +1560,24 @@ def main(
             "drawn over the points. Throughput needs an API key",
         ),
     ] = None,
+    update_config: Annotated[
+        bool,
+        typer.Option(
+            "--update-opencode-config",
+            help="after the tables, re-offer every Pareto row numbered and pin "
+            "the entered ones under providers.openrouter.models in the global "
+            "opencode.jsonc (idempotent; a .bak is kept). Interactive only",
+        ),
+    ] = False,
+    opencode_config: Annotated[
+        str | None,
+        typer.Option(
+            "--opencode-config",
+            metavar="PATH",
+            help="opencode.jsonc to update with --update-opencode-config "
+            "(default: the global config under $XDG_CONFIG_HOME or ~/.config)",
+        ),
+    ] = None,
 ) -> None:
     if cache_hit_rate < 0 or cache_hit_rate > 1:
         raise typer.BadParameter(
@@ -1100,6 +1585,15 @@ def main(
         )
     if output_ratio < 0:
         raise typer.BadParameter("must be >= 0", param_hint="--output-ratio")
+    if update_config:
+        if as_json:
+            fail(
+                "--update-opencode-config prompts interactively; cannot use with --json"
+            )
+        if not sys.stdin.isatty():
+            fail(
+                "--update-opencode-config prompts interactively; stdin is not a terminal"
+            )
 
     include_re = re.compile(include, re.IGNORECASE) if include else None
     exclude_re = re.compile(exclude, re.IGNORECASE) if exclude else None
@@ -1339,6 +1833,14 @@ def main(
         print(
             "TPS = throughput tokens/sec percentiles; all '-' because no --api-key/"
             "$OPENROUTER_API_KEY was set (endpoint stats require auth)."
+        )
+
+    if update_config:
+        offer_opencode_update(
+            provider_rows,
+            resolve_opencode_config(
+                opencode_config, os.environ.get("XDG_CONFIG_HOME"), Path.home()
+            ),
         )
 
 

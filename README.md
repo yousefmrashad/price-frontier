@@ -96,6 +96,29 @@ Machine-readable output:
 price-frontier --limit 20 --json
 ```
 
+Pin Pareto endpoints in your OpenCode config. `--update-opencode-config`
+re-offers every Pareto row numbered (slowest first, like the plot frontier)
+after the tables; enter the numbers you want — comma-separated — and each
+becomes a `providers.openrouter.models[<id>].body.provider.order` pin for
+that model@endpoint in the global `opencode.jsonc`. The top-level `"model"`
+key is never touched. The update is surgical (comments and unrelated keys
+survive), validated before writing, backed up to `opencode.jsonc.bak`, and
+idempotent: entering the same numbers again changes nothing.
+
+```bash
+price-frontier --min-intelligence 34 --update-opencode-config
+# Pareto frontier — enter numbers to pin in ~/.config/opencode/opencode.jsonc
+#   1. deepseek/deepseek-v4-pro@deepseek/fp8  blended $0.400/Mtok  tps 40  intl 52.0
+#   2. ...
+# Pareto numbers to write: 1,4
+```
+
+Use `--opencode-config PATH` to target a different OpenCode file. The prompt needs a
+terminal and is refused with `--json`. A config still using the legacy
+top-level `"provider"` key is refused rather than rewritten in a
+guessed-at shape.
+
+
 ## Reading the output
 
 The model table lists each candidate with its intelligence index, context
@@ -148,6 +171,8 @@ hovering a point names the endpoint.
 | `--tps` | `p50` | `p50`, `avg`, or `percentiles` for the throughput column |
 | `--plot PATH` | none | Write an interactive HTML scatter |
 | `--json` | off | Emit JSON instead of a table |
+| `--update-opencode-config` | off | After the tables, offer every Pareto row numbered and pin the entered numbers in the global `opencode.jsonc` (interactive only) |
+| `--opencode-config PATH` | global `opencode.jsonc` | Config file for `--update-opencode-config` |
 | `--api-key` | `$OPENROUTER_API_KEY` | OpenRouter key; needed for throughput |
 | `--api-base` / `--url` | OpenRouter | Override the API endpoints |
 | `--timeout` | `30.0` | Per-request timeout in seconds |
