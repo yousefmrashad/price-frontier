@@ -118,6 +118,14 @@ terminal and is refused with `--json`. A config still using the legacy
 top-level `"provider"` key is refused rather than rewritten in a
 guessed-at shape.
 
+The same numbered selection can also pin Zed: add `--update-zed-config` and
+each entered model@endpoint becomes a custom entry under
+`language_models.open_router.available_models` in Zed's global
+`settings.json`, with the endpoints in typed (priority) order under
+`provider.order` and `allow_fallbacks: false`. Neither editor's
+default-model key is touched. Use `--zed-config PATH` to target a different
+Zed settings file. Zed shows these as custom models in its picker — select
+the pinned entry there for the pin to apply.
 
 ## Reading the output
 
@@ -174,6 +182,8 @@ hovering a point names the endpoint.
 | `--out PATH` | stdout | Write the table/JSON result to PATH instead of stdout (status and prompt output stay on stdout) |
 | `--update-opencode-config` | off | After the tables, offer every Pareto row numbered and pin the entered numbers in the global `opencode.jsonc` (interactive only) |
 | `--opencode-config PATH` | global `opencode.jsonc` | Config file for `--update-opencode-config` |
+| `--update-zed-config` | off | Also pin the entered numbers in Zed's global `settings.json` (`available_models` provider routing) |
+| `--zed-config PATH` | global Zed `settings.json` | Config file for `--update-zed-config` |
 | `--api-key` | `$OPENROUTER_API_KEY` | OpenRouter key; needed for throughput |
 | `--api-base` / `--url` | OpenRouter | Override the API endpoints |
 | `--timeout` | `30.0` | Per-request timeout in seconds |

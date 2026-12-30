@@ -28,7 +28,7 @@ import re
 import sys
 import threading
 import urllib.parse
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -959,6 +959,45 @@ def provider_pins_for(
     return pins
 
 
+def zed_pins_for(selected: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Zed available_models entries for the chosen rows, in entry order.
+
+    Grouped like provider_pins_for (one entry per model, tags in typed
+    order) and carrying only what Zed requires plus the picker's label:
+    name, a proper display_name (the model's name as OpenRouter lists it,
+    falling back to the id), max_tokens (the row's context length, or
+    Zed's own 2,000,000 catalog default when unknown, so the field Zed's
+    settings schema requires is always present), and the provider pin.
+    Optional fields such as supports_tools are not guessed at.
+    """
+    entries: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    for row in selected:
+        model_id = str(row["id"])
+        entry = by_id.get(model_id)
+        if entry is None:
+            context = row.get("context_length")
+            max_tokens = (
+                int(context)
+                if isinstance(context, (int, float)) and context > 0
+                else 2000000
+            )
+            proper_name = str(row.get("model_name") or row.get("name") or "")
+            entry = {
+                "name": model_id,
+                "display_name": proper_name or model_id,
+                "max_tokens": max_tokens,
+                "provider": {"order": [], "allow_fallbacks": False},
+            }
+            by_id[model_id] = entry
+            entries.append(entry)
+        tag = _row_tag(row)
+        order = entry["provider"]["order"]
+        if tag not in order:
+            order.append(tag)
+    return entries
+
+
 def resolve_opencode_config(
     explicit: str | None, xdg_config_home: str | None, home: Path
 ) -> Path:
@@ -979,6 +1018,32 @@ def resolve_opencode_config(
         return jsonc
     plain = base / "opencode.json"
     return plain if plain.exists() else jsonc
+
+
+def resolve_zed_config(
+    explicit: str | None,
+    system: str,
+    appdata: str | None,
+    xdg_config_home: str | None,
+    home: Path,
+) -> Path:
+    """The Zed settings.json to update: --zed-config, else Zed's global one.
+
+    Windows uses %APPDATA%/Zed, macOS ~/Library/Application Support/Zed,
+    everything else $XDG_CONFIG_HOME/zed or ~/.config/zed. Parameters are
+    passed in (rather than read from the environment here) so each branch
+    is testable on any host.
+    """
+    if explicit:
+        return Path(explicit).expanduser()
+    if system == "win32":
+        base = Path(appdata).expanduser() if appdata else home / "AppData" / "Roaming"
+        return base / "Zed" / "settings.json"
+    if system == "darwin":
+        return home / "Library" / "Application Support" / "Zed" / "settings.json"
+    if xdg_config_home:
+        return Path(xdg_config_home).expanduser() / "zed" / "settings.json"
+    return home / ".config" / "zed" / "settings.json"
 
 
 @dataclass
@@ -1183,6 +1248,38 @@ def _set_entry(text: str, obj_start: int, key: str, desired: Any) -> str:
     return text[: entry.value_start] + dumped + text[entry.value_end :]
 
 
+def _array_items(text: str, arr_start: int) -> list[tuple[int, int]]:
+    """(start, end) spans of the items in the array at arr_start."""
+    if arr_start >= len(text) or text[arr_start] != "[":
+        raise ValueError("expected an array in config")
+    items: list[tuple[int, int]] = []
+    i = arr_start + 1
+    while True:
+        i = _skip_ws_comments(text, i)
+        if i >= len(text):
+            raise ValueError("unterminated array in config")
+        if text[i] == "]":
+            return items
+        value_end = _scan_value_end(text, i)
+        items.append((i, value_end))
+        i = _skip_ws_comments(text, value_end)
+        if i < len(text) and text[i] == ",":
+            i += 1
+        elif i < len(text) and text[i] == "]":
+            return items
+        else:
+            raise ValueError("expected ',' or ']' in config array")
+
+
+def _append_array_item(text: str, arr_start: int, value: Any) -> str:
+    items = _array_items(text, arr_start)
+    dumped = json.dumps(value, ensure_ascii=False)
+    if items:
+        pos = items[-1][1]
+        return text[:pos] + ", " + dumped + text[pos:]
+    return text[: arr_start + 1] + dumped + text[arr_start + 1 :]
+
+
 def _pin_entry(tags: list[str]) -> dict[str, Any]:
     return {"body": {"provider": {"order": list(tags), "allow_fallbacks": False}}}
 
@@ -1246,6 +1343,107 @@ def _set_provider_pin(text: str, model_id: str, tags: list[str]) -> str:
     return _set_entry(text, provider_start, "allow_fallbacks", False)
 
 
+def _set_zed_provider_pin(text: str, entry_def: dict[str, Any]) -> str:
+    """Pin one model in language_models.open_router.available_models.
+
+    Zed's available_models is an array matched on each entry's "name", and
+    the routing preferences sit directly on the entry as "provider" (no
+    "body" wrapper like OpenCode's). An existing entry keeps every other
+    key; provider.order, provider.allow_fallbacks, and — when the caller
+    supplies them — display_name and max_tokens are set. Missing levels
+    are created without an api_url (Zed's OpenRouter default is already
+    the OpenRouter endpoint); agent.default_model is never touched.
+    """
+    model_id = str(entry_def["name"])
+    tags = list(entry_def["provider"]["order"])
+    root_start = _skip_ws_comments(text, 0)
+    language_models = _find_entry(text, root_start, "language_models")
+    if language_models is None:
+        return _set_entry(
+            text,
+            root_start,
+            "language_models",
+            {"open_router": {"available_models": [entry_def]}},
+        )
+    lm_start = _child_object_start(text, language_models, '"language_models"')
+    open_router = _find_entry(text, lm_start, "open_router")
+    if open_router is None:
+        return _set_entry(
+            text, lm_start, "open_router", {"available_models": [entry_def]}
+        )
+    or_start = _child_object_start(text, open_router, '"language_models.open_router"')
+    available = _find_entry(text, or_start, "available_models")
+    if available is None:
+        return _set_entry(text, or_start, "available_models", [entry_def])
+    if text[available.value_start] != "[":
+        raise ValueError(
+            'config "language_models.open_router.available_models" must be an array'
+        )
+    arr_start = available.value_start
+    for item_start, _item_end in _array_items(text, arr_start):
+        if text[item_start] != "{":
+            continue
+        name_entry = _find_entry(text, item_start, "name")
+        if name_entry is None:
+            continue
+        try:
+            name_value = json.loads(
+                _strip_jsonc(text[name_entry.value_start : name_entry.value_end])
+            )
+        except ValueError:
+            continue
+        if name_value != model_id:
+            continue
+        provider = _find_entry(text, item_start, "provider")
+        if provider is None:
+            text = _set_entry(text, item_start, "provider", entry_def["provider"])
+        else:
+            provider_start = _child_object_start(
+                text, provider, f'available_models["{model_id}"].provider'
+            )
+            text = _set_entry(text, provider_start, "order", tags)
+            # Respect the caller's allow_fallbacks (tool pins always pass
+            # False; a ported entry may carry True from its source config).
+            text = _set_entry(
+                text,
+                provider_start,
+                "allow_fallbacks",
+                bool(entry_def["provider"].get("allow_fallbacks", False)),
+            )
+        # Keep the required/label fields current when the caller supplies
+        # them; item_start still points at this entry's "{" because every
+        # edit above landed inside it.
+        if entry_def.get("display_name"):
+            text = _set_entry(
+                text, item_start, "display_name", entry_def["display_name"]
+            )
+        if entry_def.get("max_tokens"):
+            text = _set_entry(text, item_start, "max_tokens", entry_def["max_tokens"])
+        return text
+    return _append_array_item(text, arr_start, entry_def)
+
+
+def apply_zed_update(text: str | None, entries: list[dict[str, Any]]) -> str:
+    """New Zed settings text with each entry pinned, or `text` unchanged
+    when it already matches. None/blank starts a fresh settings file.
+
+    Only language_models.open_router.available_models provider pins are
+    written; everything else (agent.default_model included) is left
+    exactly as found. Edits are surgical and the result is validated as
+    JSONC before it is returned, as in apply_opencode_update.
+    """
+    if text is None or not text.strip():
+        fresh: dict[str, Any] = {
+            "language_models": {"open_router": {"available_models": entries}}
+        }
+        return json.dumps(fresh, indent=2, ensure_ascii=False) + "\n"
+    _validate_opencode_config(text)
+    for entry_def in entries:
+        text = _set_zed_provider_pin(text, entry_def)
+    _validate_opencode_config(text)
+    return text
+
+
 def apply_opencode_update(text: str | None, pins: dict[str, list[str]]) -> str:
     """New config text with each model pinned, or `text` unchanged when it
     already matches. None/blank starts a fresh config.
@@ -1273,8 +1471,8 @@ def apply_opencode_update(text: str | None, pins: dict[str, list[str]]) -> str:
     return text
 
 
-def update_opencode_config(path: Path, pins: dict[str, list[str]]) -> bool:
-    """Write the update to path; return False when nothing changed.
+def _write_updated_config(path: Path, transform: Callable[[str | None], str]) -> bool:
+    """Write transform(old text) to path; return False when nothing changed.
 
     A changed existing file is first copied to "<name>.bak". An unchanged
     one is not rewritten at all (and its .bak is not touched), so applying
@@ -1282,7 +1480,7 @@ def update_opencode_config(path: Path, pins: dict[str, list[str]]) -> bool:
     """
     original = path.read_bytes() if path.exists() else None
     text = original.decode("utf-8") if original is not None else None
-    new_text = apply_opencode_update(text, pins)
+    new_text = transform(text)
     if original is not None and new_text == text:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1292,13 +1490,27 @@ def update_opencode_config(path: Path, pins: dict[str, list[str]]) -> bool:
     return True
 
 
-def offer_opencode_update(rows: list[dict[str, Any]], config_path: Path) -> None:
+def update_opencode_config(path: Path, pins: dict[str, list[str]]) -> bool:
+    return _write_updated_config(path, lambda text: apply_opencode_update(text, pins))
+
+
+def update_zed_config(path: Path, entries: list[dict[str, Any]]) -> bool:
+    return _write_updated_config(path, lambda text: apply_zed_update(text, entries))
+
+
+def offer_config_update(
+    rows: list[dict[str, Any]],
+    opencode_path: Path | None,
+    zed_path: Path | None,
+) -> None:
     """Re-offer every Pareto row numbered; write the ones entered.
 
+    One selection, applied to each target passed in (either may be None).
     The entered numbers are the consent: there is no second confirmation,
     and choosing none (empty answer, or Ctrl-C/EOF at the prompt) writes
-    nothing. Only providers.openrouter.models pins are written; the
-    top-level "model" key is never touched.
+    nothing. Only provider pins are written (OpenCode's
+    providers.openrouter.models, Zed's available_models provider objects);
+    neither editor's top-level default-model key is ever touched.
     """
     offers = pareto_offer_rows(rows)
     if not offers:
@@ -1308,10 +1520,11 @@ def offer_opencode_update(rows: list[dict[str, Any]], config_path: Path) -> None
             fg=typer.colors.YELLOW,
         )
         return
-    typer.echo(f"\nPareto frontier - enter numbers to pin in {config_path}")
+    targets = ", ".join(str(p) for p in (opencode_path, zed_path) if p is not None)
+    typer.echo(f"\nPareto frontier - enter numbers to pin in {targets}")
     typer.echo(
-        "comma-separated; each number pins that model@endpoint under "
-        "providers.openrouter.models; empty answer cancels"
+        "comma-separated; each number pins that model@endpoint in the "
+        "target config(s); empty answer cancels"
     )
     for number, row in enumerate(offers, 1):
         endpoint = row.get("endpoint") or row["provider_name"]
@@ -1342,17 +1555,34 @@ def offer_opencode_update(rows: list[dict[str, Any]], config_path: Path) -> None
             continue
         break
     selected = [offers[i] for i in indexes]
-    pins = provider_pins_for(selected)
-    try:
-        changed = update_opencode_config(config_path, pins)
-    except (OSError, TypeError, ValueError) as exc:
-        fail(f"could not update {config_path}: {exc}")
-    if changed:
-        typer.secho(f"updated {config_path}", fg=typer.colors.GREEN)
-    else:
-        typer.echo(f"{config_path} already matches; no change made")
-    for model_id, tags in pins.items():
-        typer.echo(f"  providers.openrouter.models[{model_id!r}].order = {tags}")
+    if opencode_path is not None:
+        pins = provider_pins_for(selected)
+        try:
+            changed = update_opencode_config(opencode_path, pins)
+        except (OSError, TypeError, ValueError) as exc:
+            fail(f"could not update {opencode_path}: {exc}")
+        if changed:
+            typer.secho(f"updated {opencode_path}", fg=typer.colors.GREEN)
+        else:
+            typer.echo(f"{opencode_path} already matches; no change made")
+        for model_id, tags in pins.items():
+            typer.echo(f"  providers.openrouter.models[{model_id!r}].order = {tags}")
+    if zed_path is not None:
+        entries = zed_pins_for(selected)
+        try:
+            changed = update_zed_config(zed_path, entries)
+        except (OSError, TypeError, ValueError) as exc:
+            fail(f"could not update {zed_path}: {exc}")
+        if changed:
+            typer.secho(f"updated {zed_path}", fg=typer.colors.GREEN)
+        else:
+            typer.echo(f"{zed_path} already matches; no change made")
+        for entry in entries:
+            typer.echo(
+                f"  language_models.open_router.available_models"
+                f"[{entry['name']!r}].provider.order = "
+                f"{entry['provider']['order']}"
+            )
 
 
 @dataclass
@@ -1423,6 +1653,7 @@ def build_provider_rows(
                         "endpoint": endpoint,
                         "provider_endpoint_name": ep.get("name"),
                         "quantization": quantization,
+                        "model_name": row.get("name"),
                         "context_length": int(ctx),
                         "max_completion_tokens": to_float(
                             ep.get("max_completion_tokens")
@@ -1598,6 +1829,21 @@ def main(
             help="opencode.jsonc for --update-opencode-config (default global)",
         ),
     ] = None,
+    update_zed: Annotated[
+        bool,
+        typer.Option(
+            "--update-zed-config",
+            help="also pin entered Pareto endpoints in Zed settings.json",
+        ),
+    ] = False,
+    zed_config: Annotated[
+        str | None,
+        typer.Option(
+            "--zed-config",
+            metavar="PATH",
+            help="Zed settings.json for --update-zed-config (default global)",
+        ),
+    ] = None,
 ) -> None:
     if cache_hit_rate < 0 or cache_hit_rate > 1:
         raise typer.BadParameter(
@@ -1605,16 +1851,17 @@ def main(
         )
     if output_ratio < 0:
         raise typer.BadParameter("must be >= 0", param_hint="--output-ratio")
-    if update_config:
+    if update_config or update_zed:
         if as_json:
             fail(
-                "--update-opencode-config prompts interactively; cannot use with --json"
+                "--update-opencode-config/--update-zed-config prompt "
+                "interactively; cannot use with --json"
             )
         if not sys.stdin.isatty():
             fail(
-                "--update-opencode-config prompts interactively; stdin is not a terminal"
+                "--update-opencode-config/--update-zed-config prompt "
+                "interactively; stdin is not a terminal"
             )
-
     if out and plot and Path(out).resolve() == Path(plot_path(plot)).resolve():
         fail("--out and --plot must be different files")
 
@@ -1868,12 +2115,23 @@ def main(
     except OSError as exc:
         fail(f"could not write {out}: {exc}")
 
-    if update_config:
-        offer_opencode_update(
+    if update_config or update_zed:
+        offer_config_update(
             provider_rows,
             resolve_opencode_config(
                 opencode_config, os.environ.get("XDG_CONFIG_HOME"), Path.home()
-            ),
+            )
+            if update_config
+            else None,
+            resolve_zed_config(
+                zed_config,
+                sys.platform,
+                os.environ.get("APPDATA"),
+                os.environ.get("XDG_CONFIG_HOME"),
+                Path.home(),
+            )
+            if update_zed
+            else None,
         )
 
 
